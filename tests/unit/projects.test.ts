@@ -1,0 +1,147 @@
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { migrateProject, ProjectVersionError } from '../../src/main/services/projectMigrations'
+import { PROJECT_FILE, ProjectService } from '../../src/main/services/projects'
+import { findExecutable } from '../../src/main/services/tools'
+
+let root: string
+let ffmpeg: string
+let ffprobe: string
+let samplePng: string
+let service: ProjectService
+const trashed: string[] = []
+
+beforeAll(async () => {
+  const f = await findExecutable('ffmpeg', '')
+  const p = await findExecutable('ffprobe', '')
+  if (!f || !p) throw new Error('ffmpeg/ffprobe son necesarios para estas pruebas')
+  ffmpeg = f
+  ffprobe = p
+  const assets = await fs.mkdtemp(path.join(os.tmpdir(), 'ambience-assets-'))
+  samplePng = path.join(assets, 'cabin test.png')
+  execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1672x940', '-frames:v', '1', samplePng])
+})
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'ambience-projects-'))
+  trashed.length = 0
+  service = new ProjectService({
+    projectsDir: () => root,
+    ffmpegPath: async () => ffmpeg,
+    ffprobePath: async () => ffprobe,
+    trash: async (p) => {
+      trashed.push(p)
+      await fs.rm(p, { recursive: true })
+    },
+  })
+})
+
+afterAll(async () => {
+  await fs.rm(path.dirname(samplePng), { recursive: true, force: true })
+})
+
+describe('ProjectService', () => {
+  it('creates a project with folder layout and default export settings', async () => {
+    const p = await service.create({ name: 'Rainy Cabin', durationSec: 30 })
+    const dir = path.join(root, p.id)
+    for (const sub of ['images/original', 'images/upscaled', 'masks', 'audio', 'renders', 'thumbnails']) {
+      expect((await fs.stat(path.join(dir, sub))).isDirectory()).toBe(true)
+    }
+    expect(p.exportSettings).toMatchObject({ codec: 'hevc', fps: 30, bitrateKbps: 15000, gopFrames: 60 })
+    expect(p.resolution).toEqual({ width: 3840, height: 2160 })
+    const list = await service.list()
+    expect(list.map((x) => x.name)).toEqual(['Rainy Cabin'])
+  })
+
+  it('renames, updates and persists changes', async () => {
+    const p = await service.create({ name: 'A', durationSec: 60 })
+    await service.rename(p.id, 'B')
+    await service.update(p.id, { durationSec: 600, fps: 60 })
+    const reopened = await service.get(p.id)
+    expect(reopened).toMatchObject({ name: 'B', durationSec: 600, fps: 60 })
+  })
+
+  it('serialises concurrent updates without losing fields', async () => {
+    const p = await service.create({ name: 'C', durationSec: 60 })
+    await Promise.all([service.update(p.id, { fps: 25 }), service.update(p.id, { seed: 42 }), service.update(p.id, { durationSec: 90 })])
+    expect(await service.get(p.id)).toMatchObject({ fps: 25, seed: 42, durationSec: 90 })
+  })
+
+  it('imports a real image, stores a relative path, sets background and thumbnail', async () => {
+    const p = await service.create({ name: 'Img', durationSec: 30 })
+    const res = await service.importImages(p.id, [samplePng])
+    expect(res.failed).toEqual([])
+    const asset = res.imported[0]!
+    expect(asset).toMatchObject({ width: 1672, height: 940, format: 'png', upscaleStatus: 'pending', source: 'import' })
+    expect(asset.relativePath).toBe('images/original/cabin-test.png')
+    expect(res.project.backgroundAssetId).toBe(asset.id)
+    expect(res.project.thumbnailRelativePath).toBe('thumbnails/cover.jpg')
+    await fs.access(path.join(root, p.id, 'thumbnails/cover.jpg'))
+    // A second import of the same file never overwrites the first.
+    const again = await service.importImages(p.id, [samplePng])
+    expect(again.imported[0]!.relativePath).toBe('images/original/cabin-test-2.png')
+  })
+
+  it('rejects files that are not valid images', async () => {
+    const p = await service.create({ name: 'Bad', durationSec: 30 })
+    const fake = path.join(root, 'fake.png')
+    await fs.writeFile(fake, 'not an image')
+    const txt = path.join(root, 'notes.txt')
+    await fs.writeFile(txt, 'hello')
+    const res = await service.importImages(p.id, [fake, txt])
+    expect(res.imported).toEqual([])
+    expect(res.failed).toHaveLength(2)
+  })
+
+  it('rejects a background asset that does not belong to the project', async () => {
+    const p = await service.create({ name: 'Bg', durationSec: 30 })
+    await expect(service.update(p.id, { backgroundAssetId: 'nope' })).rejects.toThrow()
+  })
+
+  it('duplicates a project with a new id and without renders', async () => {
+    const p = await service.create({ name: 'Orig', durationSec: 30 })
+    await service.importImages(p.id, [samplePng])
+    await fs.writeFile(path.join(root, p.id, 'renders', 'big.mp4'), 'x')
+    const copy = await service.duplicate(p.id)
+    expect(copy.id).not.toBe(p.id)
+    expect(copy.name).toBe('Orig (copia)')
+    expect(copy.exportStatus).toBe('never')
+    await fs.access(path.join(root, copy.id, 'images/original/cabin-test.png'))
+    expect(await fs.readdir(path.join(root, copy.id, 'renders'))).toEqual([])
+    const copyProject = await service.get(copy.id)
+    expect(copyProject.assets).toHaveLength(1)
+  })
+
+  it('deletes through the trash callback', async () => {
+    const p = await service.create({ name: 'Del', durationSec: 30 })
+    await service.delete(p.id)
+    expect(trashed).toEqual([path.join(root, p.id)])
+    expect(await service.list()).toEqual([])
+  })
+
+  it('refuses ids that escape the projects folder', async () => {
+    await expect(service.get('../etc')).rejects.toThrow()
+  })
+
+  it('skips corrupt projects when listing', async () => {
+    await service.create({ name: 'Good', durationSec: 30 })
+    await fs.mkdir(path.join(root, 'broken'))
+    await fs.writeFile(path.join(root, 'broken', PROJECT_FILE), '{oops')
+    expect((await service.list()).map((x) => x.name)).toEqual(['Good'])
+  })
+})
+
+describe('migrateProject', () => {
+  it('rejects documents from a newer app version', () => {
+    expect(() => migrateProject({ schemaVersion: 99 })).toThrow(ProjectVersionError)
+  })
+  it('rejects documents without a known migration path', () => {
+    expect(() => migrateProject({ name: 'x' })).toThrow(ProjectVersionError)
+  })
+  it('rejects non-objects', () => {
+    expect(() => migrateProject(null)).toThrow(ProjectVersionError)
+  })
+})
