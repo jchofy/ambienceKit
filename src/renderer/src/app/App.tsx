@@ -8,6 +8,7 @@ import { Dashboard } from '@/features/dashboard/Dashboard'
 import { EditorView } from '@/features/editor/EditorView'
 import { SettingsView } from '@/features/settings/SettingsView'
 import { useAppStore } from '@/stores/appStore'
+import { useJobsStore } from '@/stores/jobsStore'
 import { useProjectStore } from '@/stores/projectStore'
 
 export function App() {
@@ -19,6 +20,8 @@ export function App() {
   const [bootError, setBootError] = useState<string | null>(null)
 
   useHotkeys({ 'mod+,': openSettings })
+
+  useEffect(() => useJobsStore.getState().init(), [])
 
   // Flush autosave when main is about to close the window.
   useEffect(

@@ -105,7 +105,7 @@ Scaffolding, seguridad Electron, IPC tipado, settings + detección de dependenci
 importación de imágenes con validación, autosave + reabrir último proyecto, shell del editor con paneles.
 **Aceptación:** `pnpm typecheck`, `pnpm test`, `pnpm build` OK; crear/reabrir proyecto persiste en disco; importar imagen muestra resolución real.
 
-### Fase 2 — Imágenes
+### Fase 2 — Imágenes ✅ (2026-12-09)
 `ImageProvider` + `CodexImageProvider` real (spawn con args separados, logs, cancelación, timeout, metadatos, variantes),
 constructor de prompts con 12 presets, flujo de escalado manual (estado pendiente, importar 4K, vincular, validar
 3840×2160, opciones crop/fit/cancelar con FFmpeg sin deformar), biblioteca de recursos (tags, categorías, favoritos, licencias).
@@ -139,6 +139,11 @@ efectos (estrellas, niebla, polvo, agua, nubes, luciérnagas, vegetación), docu
 - **Eliminar proyecto** = mover a la papelera del sistema (`shell.trashItem`), recuperable.
 - **Duplicar** no copia `renders/` (archivos grandes derivados).
 - Estado de escalado: una imagen importada ≥ 3840×2160 se marca `done`; si no, `pending`.
+
+- **Fase 2:** biblioteca global con índice `library/index.json` (versionado, Zod) en lugar de SQLite, por la misma
+  razón de portabilidad. Las imágenes de biblioteca se **copian** al proyecto al usarlas (proyecto autocontenido).
+- **Generación**: sin `--ephemeral` (no verificado que conserve `generated_images`). Ver `docs/image-generation.md`.
+- **Portapapeles**: Electron 45 sustituyó `clipboard.writeImage` por `clipboard.write([ClipboardItem])`.
 
 ## 4. Riesgos
 

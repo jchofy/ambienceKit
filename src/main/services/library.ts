@@ -1,0 +1,206 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import {
+  DEFAULT_MUSIC_CATEGORIES,
+  DEFAULT_SOUND_CATEGORIES,
+  LIBRARY_KIND_DIRS,
+  LIBRARY_KIND_EXTENSIONS,
+  LIBRARY_SCHEMA_VERSION,
+  libraryIndexSchema,
+} from '@shared/schemas/library'
+import type { LibraryIndex, LibraryItem, LibraryItemPatch, LibraryKind, MediaInfo } from '@shared/schemas/library'
+import { copyUnique, pathExists, readJson, writeJsonAtomic } from './fsUtils'
+import { logger } from './logger'
+import { probeMedia } from './media'
+import { resolveInside, toPortableRelative } from './paths'
+import { newId } from './projects'
+
+const INDEX_FILE = 'index.json'
+
+export interface LibraryServiceDeps {
+  libraryDir: () => string
+  ffprobePath: () => Promise<string>
+  trash: (absolutePath: string) => Promise<void>
+}
+
+export interface LibraryImportResult {
+  imported: LibraryItem[]
+  failed: Array<{ file: string; error: string }>
+}
+
+/** Expected media type for each library kind (presets/effects are JSON, not media). */
+const KIND_MEDIA: Partial<Record<LibraryKind, 'image' | 'video' | 'audio'>> = {
+  image: 'image',
+  texture: 'image',
+  mask: 'image',
+  video: 'video',
+  sound: 'audio',
+  music: 'audio',
+}
+
+function defaultIndex(): LibraryIndex {
+  return {
+    schemaVersion: LIBRARY_SCHEMA_VERSION,
+    items: [],
+    categories: { sound: [...DEFAULT_SOUND_CATEGORIES], music: [...DEFAULT_MUSIC_CATEGORIES] },
+  }
+}
+
+/** Global reusable resources stored under <dataRoot>/library with a JSON index. */
+export class LibraryService {
+  private queue: Promise<unknown> = Promise.resolve()
+
+  constructor(private readonly deps: LibraryServiceDeps) {}
+
+  async get(): Promise<LibraryIndex> {
+    return this.read()
+  }
+
+  itemFile(item: LibraryItem): string {
+    return resolveInside(this.deps.libraryDir(), item.relativePath)
+  }
+
+  async getItem(id: string): Promise<LibraryItem> {
+    const item = (await this.read()).items.find((i) => i.id === id)
+    if (!item) throw new Error('Recurso de biblioteca no encontrado')
+    return item
+  }
+
+  async import(kind: LibraryKind, files: string[], category = ''): Promise<LibraryImportResult> {
+    return this.mutate(async (index) => {
+      const ffprobe = await this.deps.ffprobePath()
+      const root = this.deps.libraryDir()
+      const destDir = path.join(root, LIBRARY_KIND_DIRS[kind])
+      const imported: LibraryItem[] = []
+      const failed: LibraryImportResult['failed'] = []
+      for (const file of files) {
+        try {
+          const stat = await fs.stat(file)
+          if (!stat.isFile()) throw new Error('No es un archivo')
+          const ext = path.extname(file).slice(1).toLowerCase()
+          if (!LIBRARY_KIND_EXTENSIONS[kind].includes(ext)) {
+            throw new Error(`Extensión .${ext} no admitida para este tipo (${LIBRARY_KIND_EXTENSIONS[kind].join(', ')})`)
+          }
+          const media = await this.inspect(kind, ffprobe, file)
+          const dest = await copyUnique(file, destDir)
+          imported.push({
+            id: newId(),
+            kind,
+            name: path.basename(file, path.extname(file)),
+            relativePath: toPortableRelative(root, dest),
+            originalFileName: path.basename(file),
+            sizeBytes: stat.size,
+            category,
+            tags: [],
+            favorite: false,
+            synthetic: false,
+            media,
+            license: { license: '', author: '', source: '', url: '', commercialUse: 'unknown', notes: '' },
+            importedAt: new Date().toISOString(),
+          })
+        } catch (error) {
+          failed.push({ file: path.basename(file), error: (error as Error).message })
+        }
+      }
+      index.items.push(...imported)
+      if (category) this.ensureCategory(index, kind, category)
+      if (imported.length) logger.info('library', `${imported.length} recurso(s) importados como ${kind}`)
+      return { result: { imported, failed }, changed: imported.length > 0 }
+    })
+  }
+
+  async update(id: string, patch: LibraryItemPatch): Promise<LibraryItem> {
+    return this.mutate(async (index) => {
+      const i = index.items.findIndex((x) => x.id === id)
+      const current = index.items[i]
+      if (!current) throw new Error('Recurso de biblioteca no encontrado')
+      const next: LibraryItem = {
+        ...current,
+        ...patch,
+        tags: patch.tags ? [...new Set(patch.tags.map((t) => t.trim()).filter(Boolean))] : current.tags,
+      }
+      index.items[i] = next
+      if (next.category) this.ensureCategory(index, next.kind, next.category)
+      return { result: next, changed: true }
+    })
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.mutate(async (index) => {
+      const item = index.items.find((x) => x.id === id)
+      if (!item) throw new Error('Recurso de biblioteca no encontrado')
+      const file = this.itemFile(item)
+      if (await pathExists(file)) await this.deps.trash(file)
+      index.items = index.items.filter((x) => x.id !== id)
+      return { result: undefined, changed: true }
+    })
+  }
+
+  async addCategory(kind: LibraryKind, name: string): Promise<LibraryIndex> {
+    return this.mutate(async (index) => {
+      this.ensureCategory(index, kind, name.trim())
+      return { result: index, changed: true }
+    })
+  }
+
+  /** Removes a category; items in it become uncategorised (they are not deleted). */
+  async removeCategory(kind: LibraryKind, name: string): Promise<LibraryIndex> {
+    return this.mutate(async (index) => {
+      index.categories[kind] = (index.categories[kind] ?? []).filter((c) => c !== name)
+      index.items = index.items.map((it) => (it.kind === kind && it.category === name ? { ...it, category: '' } : it))
+      return { result: index, changed: true }
+    })
+  }
+
+  /** Copies a license document into library/licenses and links it to the item. */
+  async attachLicenseFile(id: string, file: string): Promise<LibraryItem> {
+    return this.mutate(async (index) => {
+      const i = index.items.findIndex((x) => x.id === id)
+      const current = index.items[i]
+      if (!current) throw new Error('Recurso de biblioteca no encontrado')
+      const root = this.deps.libraryDir()
+      const dest = await copyUnique(file, path.join(root, 'licenses'), `${current.name}-${path.basename(file)}`)
+      const next = { ...current, license: { ...current.license, licenseFile: toPortableRelative(root, dest) } }
+      index.items[i] = next
+      return { result: next, changed: true }
+    })
+  }
+
+  private async inspect(kind: LibraryKind, ffprobe: string, file: string): Promise<MediaInfo> {
+    const expected = KIND_MEDIA[kind]
+    if (!expected) {
+      // Presets/effects: must be valid JSON.
+      JSON.parse(await fs.readFile(file, 'utf8'))
+      return {}
+    }
+    const probe = await probeMedia(ffprobe, file)
+    if (probe.kind !== expected) throw new Error(`Se esperaba ${expected} y el archivo es ${probe.kind}`)
+    if (kind === 'mask' && probe.codec !== 'png') throw new Error('Las máscaras deben ser PNG')
+    const { kind: _k, ...media } = probe
+    return media
+  }
+
+  private ensureCategory(index: LibraryIndex, kind: LibraryKind, name: string): void {
+    if (!name) return
+    const list = index.categories[kind] ?? []
+    if (!list.includes(name)) index.categories[kind] = [...list, name]
+  }
+
+  private async read(): Promise<LibraryIndex> {
+    const file = path.join(this.deps.libraryDir(), INDEX_FILE)
+    if (!(await pathExists(file))) return defaultIndex()
+    return libraryIndexSchema.parse(await readJson(file))
+  }
+
+  /** Serialised read-modify-write of the index. */
+  private mutate<T>(fn: (index: LibraryIndex) => Promise<{ result: T; changed: boolean }>): Promise<T> {
+    const run = this.queue.then(async () => {
+      const index = await this.read()
+      const { result, changed } = await fn(index)
+      if (changed) await writeJsonAtomic(path.join(this.deps.libraryDir(), INDEX_FILE), libraryIndexSchema.parse(index))
+      return result
+    })
+    this.queue = run.catch(() => undefined)
+    return run
+  }
+}

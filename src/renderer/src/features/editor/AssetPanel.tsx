@@ -53,7 +53,7 @@ export function AssetPanel({ selectedAssetId, onSelect }: { selectedAssetId: str
   return (
     <div className={cn('flex h-full flex-col bg-panel', drop.over && 'ring-1 ring-inset ring-accent')} {...drop.props}>
       <PanelHeader
-        title="Recursos"
+        title={`Imágenes (${images.length})`}
         actions={
           <Tooltip content="Importar imágenes" shortcut="⌘I">
             <Button variant="ghost" size="icon-sm" onClick={() => void importImages()} aria-label="Importar imágenes">
@@ -110,6 +110,7 @@ export function AssetPanel({ selectedAssetId, onSelect }: { selectedAssetId: str
                       {asset.width}×{asset.height}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1">
+                      {asset.source === 'generated' ? <Badge tone="accent">IA</Badge> : null}
                       {upscaleBadge(asset)}
                       {project.backgroundAssetId === asset.id ? <Badge tone="accent">Fondo</Badge> : null}
                     </div>

@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { idSchema, projectPatchSchema, relativePathSchema } from './schemas/project'
 import type { ImageAsset, Project, ProjectSummary } from './schemas/project'
+import { scenePromptParamsSchema } from './prompts'
+import { libraryItemPatchSchema, libraryKindSchema } from './schemas/library'
 import { settingsPatchSchema } from './schemas/settings'
+import type { JobState } from './schemas/jobs'
+import type { LibraryIndex, LibraryItem } from './schemas/library'
 import type { CodexStatus, Diagnostics, EncoderInfo, Settings, ToolStatus } from './schemas/settings'
 
 /**
@@ -30,6 +34,7 @@ export const ipcInputSchemas = {
   'projects:delete': z.object({ id: idSchema }),
   'projects:revealFolder': z.object({ id: idSchema }),
   'projects:lastOpened': z.void(),
+  'projects:get': z.object({ id: idSchema }),
 
   'assets:importImages': z.object({
     projectId: idSchema,
@@ -37,6 +42,46 @@ export const ipcInputSchemas = {
     filePaths: z.array(z.string().min(1).max(4096)).max(100).optional(),
   }),
   'assets:reveal': z.object({ projectId: idSchema, relativePath: relativePathSchema }),
+  'assets:exportCopy': z.object({ projectId: idSchema, assetId: idSchema }),
+  'assets:copyToClipboard': z.object({ projectId: idSchema, assetId: idSchema }),
+  'assets:delete': z.object({ projectId: idSchema, assetId: idSchema }),
+  /** Opens a file dialog for the upscaled version and imports it if it is already 3840×2160. */
+  'assets:pickUpscaled': z.object({ projectId: idSchema, originalAssetId: idSchema }),
+  /** Imports a previously picked file with an explicit conform mode. */
+  'assets:importUpscaled': z.object({
+    projectId: idSchema,
+    originalAssetId: idSchema,
+    filePath: z.string().min(1).max(4096),
+    mode: z.enum(['exact', 'crop', 'fit']),
+  }),
+
+  'imageGen:providers': z.void(),
+  'imageGen:start': z.object({
+    projectId: idSchema,
+    providerId: z.string().max(50),
+    prompt: z.string().trim().min(10).max(8000),
+    params: scenePromptParamsSchema.optional(),
+    variants: z.number().int().min(1).max(4),
+  }),
+
+  'jobs:list': z.void(),
+  'jobs:cancel': z.object({ id: idSchema }),
+  'jobs:clearFinished': z.void(),
+
+  'library:get': z.void(),
+  'library:import': z.object({
+    kind: libraryKindSchema,
+    category: z.string().max(100).optional(),
+    filePaths: z.array(z.string().min(1).max(4096)).max(200).optional(),
+  }),
+  'library:update': z.object({ id: idSchema, patch: libraryItemPatchSchema }),
+  'library:delete': z.object({ id: idSchema }),
+  'library:reveal': z.object({ id: idSchema }),
+  'library:addCategory': z.object({ kind: libraryKindSchema, name: z.string().trim().min(1).max(100) }),
+  'library:removeCategory': z.object({ kind: libraryKindSchema, name: z.string().min(1).max(100) }),
+  'library:attachLicense': z.object({ id: idSchema }),
+  'library:openLicense': z.object({ id: idSchema }),
+  'library:addToProject': z.object({ projectId: idSchema, itemId: idSchema }),
 
   'app:openLogsFolder': z.void(),
   'app:clearCache': z.void(),
@@ -51,6 +96,18 @@ export interface ImportImagesResult {
   imported: ImageAsset[]
   failed: Array<{ file: string; error: string }>
   project: Project
+}
+
+export type PickUpscaledResult =
+  | { status: 'cancelled' }
+  | { status: 'imported'; project: Project }
+  | { status: 'needsDecision'; filePath: string; width: number; height: number }
+
+export interface ImageProviderInfo {
+  id: string
+  name: string
+  available: boolean
+  reason?: string
 }
 
 export interface IpcOutputs {
@@ -72,9 +129,33 @@ export interface IpcOutputs {
   'projects:delete': void
   'projects:revealFolder': void
   'projects:lastOpened': string | null
+  'projects:get': Project
 
   'assets:importImages': ImportImagesResult
   'assets:reveal': void
+  'assets:exportCopy': string | null
+  'assets:copyToClipboard': void
+  'assets:delete': Project
+  'assets:pickUpscaled': PickUpscaledResult
+  'assets:importUpscaled': Project
+
+  'imageGen:providers': ImageProviderInfo[]
+  'imageGen:start': JobState
+
+  'jobs:list': JobState[]
+  'jobs:cancel': void
+  'jobs:clearFinished': void
+
+  'library:get': LibraryIndex
+  'library:import': { imported: LibraryItem[]; failed: Array<{ file: string; error: string }> }
+  'library:update': LibraryItem
+  'library:delete': void
+  'library:reveal': void
+  'library:addCategory': LibraryIndex
+  'library:removeCategory': LibraryIndex
+  'library:attachLicense': LibraryItem | null
+  'library:openLicense': void
+  'library:addToProject': ImportImagesResult
 
   'app:openLogsFolder': void
   'app:clearCache': { removedEntries: number }
@@ -84,9 +165,10 @@ export interface IpcOutputs {
 /** Events pushed from main to the renderer. */
 export interface MainEvents {
   'app:flushRequest': void
+  'jobs:update': JobState
 }
 export type MainEventName = keyof MainEvents
-export const MAIN_EVENT_NAMES: readonly MainEventName[] = ['app:flushRequest']
+export const MAIN_EVENT_NAMES: readonly MainEventName[] = ['app:flushRequest', 'jobs:update']
 
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string }
 
@@ -108,4 +190,9 @@ export function projectMediaUrl(projectId: string, relativePath: string, cacheBu
   const encoded = relativePath.split('/').map(encodeURIComponent).join('/')
   const query = cacheBust ? `?v=${encodeURIComponent(cacheBust)}` : ''
   return `${MEDIA_PROTOCOL}://project/${encodeURIComponent(projectId)}/${encoded}${query}`
+}
+
+/** URL the renderer uses to load a file stored in the global library. */
+export function libraryMediaUrl(relativePath: string): string {
+  return `${MEDIA_PROTOCOL}://library/${relativePath.split('/').map(encodeURIComponent).join('/')}`
 }

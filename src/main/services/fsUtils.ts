@@ -61,3 +61,15 @@ export async function copyUnique(source: string, destDir: string, preferredName?
   }
   throw new Error('No se pudo encontrar un nombre de archivo libre')
 }
+
+/** Returns a non-existing path in `dir` based on `preferredName` (name, name-2, name-3…). */
+export async function uniquePath(dir: string, preferredName: string): Promise<string> {
+  const safe = sanitizeFileName(preferredName)
+  const ext = path.extname(safe)
+  const base = path.basename(safe, ext)
+  for (let i = 0; i < 10_000; i++) {
+    const candidate = path.join(dir, i === 0 ? safe : `${base}-${i + 1}${ext}`)
+    if (!(await pathExists(candidate))) return candidate
+  }
+  throw new Error('No se pudo encontrar un nombre de archivo libre')
+}

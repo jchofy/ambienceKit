@@ -1,0 +1,31 @@
+import { z } from 'zod'
+
+export const jobStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled'])
+export type JobStatus = z.infer<typeof jobStatusSchema>
+
+export interface JobLogLine {
+  t: string
+  level: 'info' | 'warn' | 'error'
+  text: string
+}
+
+export interface JobState {
+  id: string
+  kind: 'image-generation'
+  title: string
+  projectId: string
+  status: JobStatus
+  /** Short human-readable description of the current step. */
+  stage: string
+  /** 0..1 when measurable, null when indeterminate. */
+  progress: number | null
+  createdAt: string
+  startedAt?: string
+  finishedAt?: string
+  error?: string
+  logs: JobLogLine[]
+  /** Ids of project assets produced by the job. */
+  resultAssetIds: string[]
+}
+
+export const MAX_JOB_LOG_LINES = 300

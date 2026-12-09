@@ -4,10 +4,11 @@ import path from 'node:path'
 import { projectMediaUrl } from '@shared/ipc'
 import type { ImportImagesResult } from '@shared/ipc'
 import { DEFAULT_EXPORT_SETTINGS, PROJECT_SCHEMA_VERSION, projectSchema } from '@shared/schemas/project'
-import type { ImageAsset, Project, ProjectPatch, ProjectSummary } from '@shared/schemas/project'
-import { copyUnique, pathExists, readJson, writeJsonAtomic } from './fsUtils'
+import type { GenerationInfo, ImageAsset, Project, ProjectPatch, ProjectSummary } from '@shared/schemas/project'
+import { copyUnique, pathExists, readJson, uniquePath, writeJsonAtomic } from './fsUtils'
 import { logger } from './logger'
-import { createThumbnail, hasImageExtension, probeImage } from './media'
+import { conformTo4k, createThumbnail, hasImageExtension, probeImage, UHD } from './media'
+import type { FitMode } from './media'
 import { PROJECT_SUBDIRS, resolveInside, toPortableRelative } from './paths'
 import { migrateProject } from './projectMigrations'
 
@@ -20,6 +21,22 @@ export interface ProjectServiceDeps {
   ffprobePath: () => Promise<string>
   /** Moves a folder to the OS trash (Electron shell.trashItem in production). */
   trash: (absolutePath: string) => Promise<void>
+}
+
+export type UpscaleMode = 'exact' | FitMode
+
+export interface ImageIngestEntry {
+  file: string
+  source: ImageAsset['source']
+  /** Destination file name (sanitised, made unique). Defaults to the source name. */
+  fileName?: string
+  displayName?: string
+  generation?: GenerationInfo
+  libraryItemId?: string
+}
+
+function isUhdOrLarger(size: { width: number; height: number }): boolean {
+  return size.width >= UHD.width && size.height >= UHD.height
 }
 
 export function newId(): string {
@@ -137,31 +154,49 @@ export class ProjectService {
   }
 
   async importImages(id: string, files: string[]): Promise<ImportImagesResult> {
+    return this.addImages(
+      id,
+      files.map((file) => ({ file, source: 'import' as const })),
+    )
+  }
+
+  /**
+   * Validates and copies images into images/original (never overwriting), records them as assets and,
+   * if the project has no background yet, uses the first one. Generated images also get a sidecar
+   * `<file>.meta.json` with their prompt so the metadata survives outside project.json.
+   */
+  async addImages(id: string, entries: ImageIngestEntry[]): Promise<ImportImagesResult> {
     return this.withLock(id, async () => {
       let project = await this.read(id)
       const dir = this.projectDir(id)
       const ffprobe = await this.deps.ffprobePath()
       const imported: ImageAsset[] = []
       const failed: ImportImagesResult['failed'] = []
-      for (const file of files) {
+      for (const entry of entries) {
+        const { file } = entry
         try {
           const stat = await fs.stat(file)
           if (!stat.isFile()) throw new Error('No es un archivo')
           if (!hasImageExtension(file)) throw new Error('Extensión no soportada (PNG, JPEG o WebP)')
           const info = await probeImage(ffprobe, file)
-          const dest = await copyUnique(file, path.join(dir, 'images/original'))
+          const dest = await copyUnique(file, path.join(dir, 'images/original'), entry.fileName)
           const asset: ImageAsset = {
             id: newId(),
             kind: 'image',
-            name: path.basename(file),
+            name: entry.displayName ?? path.basename(dest),
             relativePath: toPortableRelative(dir, dest),
             width: info.width,
             height: info.height,
             format: info.format,
             sizeBytes: stat.size,
             importedAt: new Date().toISOString(),
-            source: 'import',
-            upscaleStatus: info.width >= 3840 && info.height >= 2160 ? 'done' : 'pending',
+            source: entry.source,
+            upscaleStatus: isUhdOrLarger(info) ? 'done' : 'pending',
+            ...(entry.generation ? { generation: entry.generation } : {}),
+            ...(entry.libraryItemId ? { libraryItemId: entry.libraryItemId } : {}),
+          }
+          if (entry.generation) {
+            await writeJsonAtomic(`${dest}.meta.json`, { assetId: asset.id, width: info.width, height: info.height, ...entry.generation })
           }
           imported.push(asset)
         } catch (error) {
@@ -176,6 +211,106 @@ export class ProjectService {
         if (setBackground) project = await this.refreshThumbnail(project)
       }
       return { imported, failed, project }
+    })
+  }
+
+  /** Absolute path of an image asset (resolved safely inside the project). */
+  async assetFile(id: string, assetId: string): Promise<{ asset: ImageAsset; file: string }> {
+    const project = await this.read(id)
+    const asset = project.assets.find((a) => a.id === assetId)
+    if (!asset) throw new Error('Recurso no encontrado')
+    return { asset, file: resolveInside(this.projectDir(id), asset.relativePath) }
+  }
+
+  /**
+   * Links a manually upscaled image to its original. The result must be exactly 3840×2160:
+   * `exact` requires the file to already match; `crop`/`fit` conform it with FFmpeg without distortion.
+   * The original is never replaced or modified.
+   */
+  async importUpscaled(id: string, originalAssetId: string, file: string, mode: UpscaleMode): Promise<Project> {
+    return this.withLock(id, async () => {
+      const project = await this.read(id)
+      const original = project.assets.find((a) => a.id === originalAssetId)
+      if (!original) throw new Error('Imagen original no encontrada')
+      if (original.source === 'upscaled') throw new Error('Esa imagen ya es una versión escalada')
+      if (!hasImageExtension(file)) throw new Error('Extensión no soportada (PNG, JPEG o WebP)')
+      const ffprobe = await this.deps.ffprobePath()
+      const info = await probeImage(ffprobe, file)
+      const dir = this.projectDir(id)
+      const upscaledDir = path.join(dir, 'images/upscaled')
+      await fs.mkdir(upscaledDir, { recursive: true })
+      const baseName = path.basename(original.relativePath, path.extname(original.relativePath))
+
+      let dest: string
+      if (mode === 'exact') {
+        if (info.width !== UHD.width || info.height !== UHD.height) {
+          throw new Error(`La imagen mide ${info.width}×${info.height}; se requiere ${UHD.width}×${UHD.height}`)
+        }
+        dest = await copyUnique(file, upscaledDir, `${baseName}-4k${path.extname(file)}`)
+      } else {
+        dest = await uniquePath(upscaledDir, `${baseName}-4k-${mode}.png`)
+        await conformTo4k(await this.deps.ffmpegPath(), file, dest, mode)
+      }
+      const result = await probeImage(ffprobe, dest)
+      if (result.width !== UHD.width || result.height !== UHD.height) {
+        await fs.rm(dest, { force: true })
+        throw new Error(`Validación fallida: el resultado mide ${result.width}×${result.height}`)
+      }
+      const stat = await fs.stat(dest)
+      const upscaled: ImageAsset = {
+        id: newId(),
+        kind: 'image',
+        name: path.basename(dest),
+        relativePath: toPortableRelative(dir, dest),
+        width: result.width,
+        height: result.height,
+        format: result.format,
+        sizeBytes: stat.size,
+        importedAt: new Date().toISOString(),
+        source: 'upscaled',
+        upscaledOf: original.id,
+        upscaleStatus: 'done',
+      }
+      const assets = project.assets.map((a) =>
+        a.id === original.id ? { ...a, upscaleStatus: 'done' as const, upscaledAssetId: upscaled.id } : a,
+      )
+      assets.push(upscaled)
+      logger.info('projects', `Versión 4K vinculada (${mode}) a ${original.name}`)
+      return this.write({ ...project, assets })
+    })
+  }
+
+  /** Removes an asset from the project and moves its file to the trash; unlinks upscale relations. */
+  async deleteAsset(id: string, assetId: string): Promise<Project> {
+    return this.withLock(id, async () => {
+      const project = await this.read(id)
+      const asset = project.assets.find((a) => a.id === assetId)
+      if (!asset) throw new Error('Recurso no encontrado')
+      const dir = this.projectDir(id)
+      const file = resolveInside(dir, asset.relativePath)
+      if (await pathExists(file)) await this.deps.trash(file)
+      if (await pathExists(`${file}.meta.json`)) await this.deps.trash(`${file}.meta.json`)
+      const assets = project.assets
+        .filter((a) => a.id !== assetId)
+        .map((a) => {
+          if (a.upscaledAssetId === assetId) {
+            const { upscaledAssetId: _u, ...rest } = a
+            return { ...rest, upscaleStatus: isUhdOrLarger(a) ? ('done' as const) : ('pending' as const) }
+          }
+          if (a.upscaledOf === assetId) {
+            const { upscaledOf: _o, ...rest } = a
+            return rest
+          }
+          return a
+        })
+      let next: Project = { ...project, assets }
+      const wasBackground = project.backgroundAssetId === assetId
+      if (wasBackground) {
+        next.backgroundAssetId = undefined
+        next.thumbnailRelativePath = undefined
+      }
+      next = await this.write(next)
+      return next
     })
   }
 

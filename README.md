@@ -3,14 +3,15 @@
 Aplicación de escritorio local (Electron + React + TypeScript) para componer y renderizar vídeos ambientales
 fotorrealistas en 4K destinados a retransmisión en YouTube mediante FFmpeg.
 
-Estado: **Fase 1 completada** (base, dashboard, proyectos, importación de imágenes, ajustes y diagnóstico).
+Estado: **Fases 1 y 2 completadas** (base, proyectos, ajustes, generación de imágenes con Codex CLI, flujo de
+escalado manual a 4K y biblioteca de recursos). Documentación: [docs/image-generation.md](docs/image-generation.md).
 Ver [PLAN.md](PLAN.md) para la arquitectura y las fases siguientes.
 
 ## Requisitos
 
 - Node.js ≥ 22 y pnpm 10
 - FFmpeg y FFprobe (macOS: `brew install ffmpeg`)
-- Opcional: Codex CLI autenticado (`codex login`) para generar imágenes (fase 2)
+- Opcional: Codex CLI autenticado (`codex login`) con `image_generation` activo para generar imágenes
 
 ## Comandos
 
@@ -49,6 +50,7 @@ Los ajustes de la app (rutas, último proyecto abierto) se guardan en `settings.
 | ⌘N | Nuevo proyecto (dashboard) |
 | ⌘S | Guardar ahora (además del autoguardado) |
 | ⌘I | Importar imágenes |
+| ⌘G | Generar escenario con Codex |
 | ⌘W | Volver a proyectos |
 | ⌘, | Ajustes |
 | ⌘0 / ⌘1 | Visor: ajustar / 100 % |

@@ -1,16 +1,18 @@
-import { Dices, FolderSearch } from 'lucide-react'
+import { Dices } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { DURATION_PRESETS } from '@shared/schemas/project'
 import type { ImageAsset } from '@shared/schemas/project'
 import { Button } from '@/components/ui/button'
-import { Input, Label, NativeSelect } from '@/components/ui/input'
+import { Input, NativeSelect } from '@/components/ui/input'
 import { PanelHeader } from '@/components/ui/misc'
 import { Tooltip } from '@/components/ui/tooltip'
-import { call } from '@/lib/api'
-import { formatBytes, formatDate, formatDuration } from '@/lib/utils'
+import { formatDuration } from '@/lib/utils'
+import { useLibraryStore } from '@/stores/libraryStore'
 import { useProjectStore } from '@/stores/projectStore'
-import { upscaleBadge } from './AssetPanel'
+import type { GenerateSeed } from '@/features/generate/GenerateDialog'
+import { LibraryInspector } from '@/features/library/LibraryInspector'
+import { AssetInspector } from './AssetInspector'
+import { InspectorRow, InspectorSection } from './InspectorParts'
 
 const RESOLUTIONS = [
   { label: '3840×2160 (4K UHD)', width: 3840, height: 2160 },
@@ -19,24 +21,6 @@ const RESOLUTIONS = [
   { label: '1280×720 (720p)', width: 1280, height: 720 },
 ]
 const FPS_OPTIONS = [24, 25, 30, 50, 60]
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="border-b border-border px-3 py-2.5">
-      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-subtle">{title}</h3>
-      <div className="flex flex-col gap-2">{children}</div>
-    </section>
-  )
-}
-
-function Row({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[88px_1fr] items-center gap-2">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-    </div>
-  )
-}
 
 /** Text input that commits on blur/Enter, so each keystroke doesn't trigger a save. */
 function CommitInput({ value, onCommit, ...props }: { value: string; onCommit: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
@@ -57,11 +41,22 @@ function CommitInput({ value, onCommit, ...props }: { value: string; onCommit: (
   )
 }
 
-export function InspectorPanel({ selectedAssetId }: { selectedAssetId: string | null }) {
+export type Selection = { type: 'asset'; id: string } | { type: 'library'; id: string } | null
+
+export function InspectorPanel({
+  selection,
+  onGenerateVariants,
+}: {
+  selection: Selection
+  onGenerateVariants: (seed: GenerateSeed) => void
+}) {
   const project = useProjectStore((s) => s.project)
   const patch = useProjectStore((s) => s.patch)
+  const library = useLibraryStore((s) => s.index)
   if (!project) return null
-  const asset = project.assets.find((a): a is ImageAsset => a.id === selectedAssetId && a.kind === 'image')
+  const asset =
+    selection?.type === 'asset' ? project.assets.find((a): a is ImageAsset => a.id === selection.id && a.kind === 'image') : undefined
+  const libraryItem = selection?.type === 'library' ? library?.items.find((i) => i.id === selection.id) : undefined
   const resKey = `${project.resolution.width}x${project.resolution.height}`
   const presetMatch = DURATION_PRESETS.some((d) => d.seconds === project.durationSec)
 
@@ -69,16 +64,16 @@ export function InspectorPanel({ selectedAssetId }: { selectedAssetId: string | 
     <div className="flex h-full flex-col bg-panel">
       <PanelHeader title="Inspector" />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Section title="Proyecto">
-          <Row label="Nombre" htmlFor="insp-name">
+        <InspectorSection title="Proyecto">
+          <InspectorRow label="Nombre" htmlFor="insp-name">
             <CommitInput
               id="insp-name"
               maxLength={120}
               value={project.name}
               onCommit={(v) => v.trim() && patch({ name: v.trim() })}
             />
-          </Row>
-          <Row label="Duración" htmlFor="insp-duration">
+          </InspectorRow>
+          <InspectorRow label="Duración" htmlFor="insp-duration">
             <div className="flex gap-1">
               <NativeSelect
                 id="insp-duration"
@@ -107,8 +102,8 @@ export function InspectorPanel({ selectedAssetId }: { selectedAssetId: string | 
                 />
               </Tooltip>
             </div>
-          </Row>
-          <Row label="Resolución" htmlFor="insp-res">
+          </InspectorRow>
+          <InspectorRow label="Resolución" htmlFor="insp-res">
             <NativeSelect
               id="insp-res"
               value={resKey}
@@ -126,8 +121,8 @@ export function InspectorPanel({ selectedAssetId }: { selectedAssetId: string | 
                 <option value={resKey}>{resKey}</option>
               ) : null}
             </NativeSelect>
-          </Row>
-          <Row label="FPS" htmlFor="insp-fps">
+          </InspectorRow>
+          <InspectorRow label="FPS" htmlFor="insp-fps">
             <NativeSelect id="insp-fps" value={project.fps} onChange={(e) => patch({ fps: Number(e.target.value) })}>
               {FPS_OPTIONS.map((f) => (
                 <option key={f} value={f}>
@@ -135,8 +130,8 @@ export function InspectorPanel({ selectedAssetId }: { selectedAssetId: string | 
                 </option>
               ))}
             </NativeSelect>
-          </Row>
-          <Row label="Semilla" htmlFor="insp-seed">
+          </InspectorRow>
+          <InspectorRow label="Semilla" htmlFor="insp-seed">
             <div className="flex gap-1">
               <CommitInput
                 id="insp-seed"
@@ -159,54 +154,17 @@ export function InspectorPanel({ selectedAssetId }: { selectedAssetId: string | 
                 </Button>
               </Tooltip>
             </div>
-          </Row>
+          </InspectorRow>
           <p className="text-[10px] text-subtle">
             {formatDuration(project.durationSec)} · {Math.round(project.durationSec * project.fps).toLocaleString('es-ES')}{' '}
             fotogramas
           </p>
-        </Section>
+        </InspectorSection>
 
-        {asset ? (
-          <Section title="Imagen seleccionada">
-            <Row label="Archivo">
-              <span className="truncate text-[11px]" title={asset.name}>
-                {asset.name}
-              </span>
-            </Row>
-            <Row label="Resolución">
-              <span className="font-mono text-[11px]">
-                {asset.width}×{asset.height}
-              </span>
-            </Row>
-            <Row label="Formato">
-              <span className="text-[11px] uppercase">
-                {asset.format} · {formatBytes(asset.sizeBytes)}
-              </span>
-            </Row>
-            <Row label="Importada">
-              <span className="text-[11px]">{formatDate(asset.importedAt)}</span>
-            </Row>
-            <Row label="Escalado">
-              <span>{upscaleBadge(asset)}</span>
-            </Row>
-            <div className="flex gap-1">
-              <Button
-                size="sm"
-                disabled={project.backgroundAssetId === asset.id}
-                onClick={() => patch({ backgroundAssetId: asset.id })}
-              >
-                Usar como fondo
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => void call('assets:reveal', { projectId: project.id, relativePath: asset.relativePath })}
-              >
-                <FolderSearch /> Mostrar
-              </Button>
-            </div>
-          </Section>
+        {selection?.type === 'asset' && asset ? (
+          <AssetInspector asset={asset} onGenerateVariants={onGenerateVariants} />
         ) : null}
+        {selection?.type === 'library' && libraryItem ? <LibraryInspector item={libraryItem} /> : null}
       </div>
     </div>
   )

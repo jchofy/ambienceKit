@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
@@ -6,6 +7,10 @@ import { setSenderValidator } from './ipc/handle'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
 import { logger } from './services/logger'
 import { dataLayout, LIBRARY_SUBDIRS } from './services/paths'
+import { CodexImageProvider } from './services/imageProviders/codex'
+import { ImageGenerationService } from './services/imageGeneration'
+import { JobManager } from './services/jobs'
+import { LibraryService } from './services/library'
 import { ProjectService } from './services/projects'
 import { SettingsService } from './services/settings'
 
@@ -24,6 +29,30 @@ const projects = new ProjectService({
   ffprobePath: () => requireTool('ffprobe', settings.get().ffprobePath),
   trash: (p) => shell.trashItem(p),
 })
+
+const library = new LibraryService({
+  libraryDir: () => dataLayout(settings.get().dataRoot).library,
+  ffprobePath: () => requireTool('ffprobe', settings.get().ffprobePath),
+  trash: (p) => shell.trashItem(p),
+})
+const jobs = new JobManager(
+  () => settings.get().maxConcurrentJobs,
+  (state) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('jobs:update', state)
+  },
+)
+const imageGen = new ImageGenerationService(jobs, projects)
+imageGen.register(
+  new CodexImageProvider({
+    codexPath: () => settings.get().codexPath,
+    ffprobePath: () => requireTool('ffprobe', settings.get().ffprobePath),
+    makeWorkDir: async () => {
+      const dir = path.join(dataLayout(settings.get().dataRoot).cache, 'codex-runs', randomUUID())
+      await fs.mkdir(dir, { recursive: true })
+      return dir
+    },
+  }),
+)
 
 async function ensureDataLayout(): Promise<void> {
   const layout = dataLayout(settings.get().dataRoot)
@@ -108,6 +137,9 @@ app.whenReady().then(async () => {
   registerIpc({
     settings,
     projects,
+    library,
+    jobs,
+    imageGen,
     onDataRootChanged: ensureDataLayout,
     onFlushDone: () => flushWaiter?.(),
   })

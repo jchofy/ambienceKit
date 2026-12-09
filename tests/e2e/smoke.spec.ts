@@ -79,3 +79,50 @@ test('crear proyecto, importar imagen, autoguardado y recuperación', async () =
   await expect(page.getByTestId('project-card').locator('img')).toBeVisible()
   await app.close()
 })
+
+test('escalado 4K vinculado y biblioteca a través del IPC real', async () => {
+  const src = path.join(tmp, 'small.png')
+  const uhd = path.join(tmp, 'big.png')
+  const odd = path.join(tmp, 'odd.png')
+  const wav = path.join(tmp, 'rain.wav')
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1672x940', '-frames:v', '1', src])
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=3840x2160', '-frames:v', '1', uhd])
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=3000x2000', '-frames:v', '1', odd])
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anoisesrc=d=1:c=brown:r=48000', '-ac', '2', wav])
+
+  const { app, page } = await launch()
+  const inv = (channel: string, input?: unknown) =>
+    page.evaluate(([c, i]) => (window.ambience.invoke as (c: string, i?: unknown) => Promise<unknown>)(c, i), [channel, input] as const) as Promise<{
+      ok: boolean
+      data: never
+      error?: string
+    }>
+
+  const created = await inv('projects:create', { name: 'Upscale', durationSec: 10 })
+  const pid = (created.data as { id: string }).id
+  const imported = await inv('assets:importImages', { projectId: pid, filePaths: [src] })
+  const orig = (imported.data as { imported: Array<{ id: string }> }).imported[0]!
+
+  const exact = await inv('assets:importUpscaled', { projectId: pid, originalAssetId: orig.id, filePath: uhd, mode: 'exact' })
+  expect(exact.ok).toBe(true)
+  const wrong = await inv('assets:importUpscaled', { projectId: pid, originalAssetId: orig.id, filePath: odd, mode: 'exact' })
+  expect(wrong.ok).toBe(false)
+  const cropped = await inv('assets:importUpscaled', { projectId: pid, originalAssetId: orig.id, filePath: odd, mode: 'crop' })
+  expect(cropped.ok).toBe(true)
+  const assets = (cropped.data as { assets: Array<{ source: string; width: number; height: number }> }).assets
+  expect(assets.filter((a) => a.source === 'upscaled').every((a) => a.width === 3840 && a.height === 2160)).toBe(true)
+
+  const lib = await inv('library:import', { kind: 'sound', category: 'Lluvia', filePaths: [wav] })
+  expect(lib.ok).toBe(true)
+  const index = await inv('library:get')
+  expect((index.data as { items: Array<{ category: string }> }).items[0]!.category).toBe('Lluvia')
+  // The library file is reachable through the restricted media protocol; traversal is not.
+  const status = await page.evaluate(async () => {
+    const ok = await fetch('ambience://library/sounds/rain.wav').then((r) => r.status)
+    const bad = await fetch('ambience://library/..%2F..%2Fsettings.json').then((r) => r.status).catch(() => -1)
+    return { ok, bad }
+  })
+  expect(status.ok).toBe(200)
+  expect(status.bad).not.toBe(200)
+  await app.close()
+})

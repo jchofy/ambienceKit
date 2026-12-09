@@ -22,6 +22,18 @@ export type Resolution = z.infer<typeof resolutionSchema>
 export const upscaleStatusSchema = z.enum(['none', 'pending', 'done'])
 export type UpscaleStatus = z.infer<typeof upscaleStatusSchema>
 
+export const generationInfoSchema = z.object({
+  provider: z.string(),
+  prompt: z.string(),
+  params: z.record(z.string(), z.unknown()).optional(),
+  /** Provider-side run identifier (Codex thread id). */
+  runId: z.string().optional(),
+  generatedAt: z.string(),
+  /** Index of this image among the variants produced by one run. */
+  variantIndex: z.number().int().nonnegative().optional(),
+})
+export type GenerationInfo = z.infer<typeof generationInfoSchema>
+
 export const imageAssetSchema = z.object({
   id: idSchema,
   kind: z.literal('image'),
@@ -32,14 +44,17 @@ export const imageAssetSchema = z.object({
   format: z.string(),
   sizeBytes: z.number().int().nonnegative(),
   importedAt: z.string(),
-  source: z.enum(['import', 'generated', 'upscaled']),
+  source: z.enum(['import', 'generated', 'upscaled', 'library']),
   /** For an upscaled image: id of the original it derives from. */
   upscaledOf: idSchema.optional(),
   /** For an original image: whether its 4K version is still pending. */
   upscaleStatus: upscaleStatusSchema.default('pending'),
   /** For an original image: id of its linked upscaled version. */
   upscaledAssetId: idSchema.optional(),
-  prompt: z.string().optional(),
+  /** Present for images created by an ImageProvider. */
+  generation: generationInfoSchema.optional(),
+  /** Present for images copied from the global library. */
+  libraryItemId: idSchema.optional(),
 })
 export type ImageAsset = z.infer<typeof imageAssetSchema>
 

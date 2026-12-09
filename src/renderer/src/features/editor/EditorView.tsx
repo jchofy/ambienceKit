@@ -1,6 +1,7 @@
-import { AlertCircle, ArrowLeft, Check, Clapperboard, ImagePlus, Loader2, Settings } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, Clapperboard, ImagePlus, Loader2, Settings, Sparkles } from 'lucide-react'
+import { Tabs } from 'radix-ui'
 import { Group, Panel, Separator } from 'react-resizable-panels'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/misc'
@@ -10,7 +11,13 @@ import { useAppStore } from '@/stores/appStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { SaveState } from '@/stores/projectStore'
 import { AssetPanel } from './AssetPanel'
+import { GenerateDialog } from '@/features/generate/GenerateDialog'
+import type { GenerateSeed } from '@/features/generate/GenerateDialog'
+import { JobsButton } from '@/features/generate/JobsButton'
+import { LibraryPanel } from '@/features/library/LibraryPanel'
+import { onJobUpdate } from '@/stores/jobsStore'
 import { InspectorPanel } from './InspectorPanel'
+import type { Selection } from './InspectorPanel'
 import { PreviewPanel } from './PreviewPanel'
 import { TimelinePanel } from './TimelinePanel'
 import { useImportImages } from './useImportImages'
@@ -52,7 +59,30 @@ export function EditorView() {
   const setView = useAppStore((s) => s.setView)
   const openSettings = useAppStore((s) => s.openSettings)
   const importImages = useImportImages()
-  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null)
+  const reload = useProjectStore((s) => s.reload)
+  const [selection, setSelection] = useState<Selection>(null)
+  const [leftTab, setLeftTab] = useState('project')
+  const [generate, setGenerate] = useState<{ open: boolean; seed?: GenerateSeed }>({ open: false })
+
+  // When a generation for this project finishes, pick up the new images and select the first one.
+  useEffect(
+    () =>
+      onJobUpdate((job, previous) => {
+        const current = useProjectStore.getState().project
+        if (!current || job.projectId !== current.id || previous?.status === job.status) return
+        if (job.status === 'succeeded') {
+          void reload().then(() => {
+            const first = job.resultAssetIds[0]
+            if (first) setSelection({ type: 'asset', id: first })
+            setLeftTab('project')
+            toast.success(`${job.resultAssetIds.length} imagen(es) generadas`)
+          })
+        } else if (job.status === 'failed') {
+          toast.error(`Generación fallida: ${job.error ?? 'error desconocido'}`)
+        }
+      }),
+    [reload],
+  )
 
   const goDashboard = async () => {
     await closeProject()
@@ -63,6 +93,7 @@ export function EditorView() {
     'mod+s': () => void flush().then(() => toast.success('Proyecto guardado')),
     'mod+i': () => void importImages(),
     'mod+w': () => void goDashboard(),
+    'mod+g': () => setGenerate({ open: true }),
   })
 
   if (loading || !project) {
@@ -88,6 +119,12 @@ export function EditorView() {
         <span className="mx-1 h-4 w-px bg-border" />
         <SaveIndicator state={saveState} error={saveError} />
         <div className="flex-1" />
+        <JobsButton />
+        <Tooltip content="Generar escenario con IA" shortcut="⌘G">
+          <Button variant="ghost" size="sm" onClick={() => setGenerate({ open: true })}>
+            <Sparkles /> Generar
+          </Button>
+        </Tooltip>
         <Tooltip content="Importar imágenes" shortcut="⌘I">
           <Button variant="ghost" size="sm" onClick={() => void importImages()}>
             <ImagePlus /> Importar
@@ -104,7 +141,34 @@ export function EditorView() {
         <Panel defaultSize="72%" minSize="30%">
           <Group orientation="horizontal">
             <Panel defaultSize={260} minSize={180} maxSize="35%">
-              <AssetPanel selectedAssetId={selectedAssetId} onSelect={setSelectedAssetId} />
+              <Tabs.Root value={leftTab} onValueChange={setLeftTab} className="flex h-full flex-col bg-panel">
+                <Tabs.List className="flex h-8 shrink-0 border-b border-border bg-panel-2">
+                  {[
+                    ['project', 'Proyecto'],
+                    ['library', 'Biblioteca'],
+                  ].map(([value, label]) => (
+                    <Tabs.Trigger
+                      key={value}
+                      value={value!}
+                      className="flex-1 border-b-2 border-transparent text-[11px] font-semibold uppercase tracking-wider text-subtle hover:text-muted data-[state=active]:border-accent data-[state=active]:text-fg"
+                    >
+                      {label}
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+                <Tabs.Content value="project" className="min-h-0 flex-1">
+                  <AssetPanel
+                    selectedAssetId={selection?.type === 'asset' ? selection.id : null}
+                    onSelect={(id) => setSelection({ type: 'asset', id })}
+                  />
+                </Tabs.Content>
+                <Tabs.Content value="library" className="min-h-0 flex-1">
+                  <LibraryPanel
+                    selectedId={selection?.type === 'library' ? selection.id : null}
+                    onSelect={(id) => setSelection({ type: 'library', id })}
+                  />
+                </Tabs.Content>
+              </Tabs.Root>
             </Panel>
             <Separator className={handle} />
             <Panel minSize="30%">
@@ -112,7 +176,7 @@ export function EditorView() {
             </Panel>
             <Separator className={handle} />
             <Panel defaultSize={300} minSize={220} maxSize="40%">
-              <InspectorPanel selectedAssetId={selectedAssetId} />
+              <InspectorPanel selection={selection} onGenerateVariants={(seed) => setGenerate({ open: true, seed })} />
             </Panel>
           </Group>
         </Panel>
@@ -121,6 +185,12 @@ export function EditorView() {
           <TimelinePanel />
         </Panel>
       </Group>
+      <GenerateDialog
+        open={generate.open}
+        seed={generate.seed}
+        projectId={project.id}
+        onOpenChange={(open) => setGenerate((g) => ({ ...g, open }))}
+      />
     </div>
   )
 }

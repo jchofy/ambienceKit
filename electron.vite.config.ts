@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const alias = {
-  '@shared': resolve(__dirname, 'src/shared'),
+  '@shared': resolve(import.meta.dirname, 'src/shared'),
 }
 
 export default defineConfig({
@@ -26,7 +26,7 @@ export default defineConfig({
     resolve: {
       alias: {
         ...alias,
-        '@': resolve(__dirname, 'src/renderer/src'),
+        '@': resolve(import.meta.dirname, 'src/renderer/src'),
       },
     },
     plugins: [react(), tailwindcss()],

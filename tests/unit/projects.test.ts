@@ -145,3 +145,69 @@ describe('migrateProject', () => {
     expect(() => migrateProject(null)).toThrow(ProjectVersionError)
   })
 })
+
+describe('upscale workflow', () => {
+  let uhd: string
+  let wide: string
+  beforeAll(() => {
+    const dir = path.dirname(samplePng)
+    uhd = path.join(dir, 'exact-4k.png')
+    wide = path.join(dir, 'wide.png')
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=3840x2160', '-frames:v', '1', uhd])
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=4096x1716', '-frames:v', '1', wide])
+  })
+
+  it('links an exact 3840×2160 image without touching the original', async () => {
+    const p = await service.create({ name: 'Up', durationSec: 30 })
+    const orig = (await service.importImages(p.id, [samplePng])).imported[0]!
+    const before = await fs.readFile(path.join(root, p.id, orig.relativePath))
+    const res = await service.importUpscaled(p.id, orig.id, uhd, 'exact')
+    const up = res.assets.find((a) => a.source === 'upscaled')!
+    expect(up).toMatchObject({ width: 3840, height: 2160, upscaledOf: orig.id, upscaleStatus: 'done' })
+    expect(up.relativePath.startsWith('images/upscaled/')).toBe(true)
+    const linkedOrig = res.assets.find((a) => a.id === orig.id)!
+    expect(linkedOrig).toMatchObject({ upscaleStatus: 'done', upscaledAssetId: up.id })
+    expect(res.backgroundAssetId).toBe(orig.id) // never replaced automatically
+    expect(await fs.readFile(path.join(root, p.id, orig.relativePath))).toEqual(before)
+  })
+
+  it('rejects a non-4K file in exact mode', async () => {
+    const p = await service.create({ name: 'Up2', durationSec: 30 })
+    const orig = (await service.importImages(p.id, [samplePng])).imported[0]!
+    await expect(service.importUpscaled(p.id, orig.id, wide, 'exact')).rejects.toThrow('3840×2160')
+  })
+
+  it.each(['crop', 'fit'] as const)('conforms other sizes to exactly 3840×2160 with %s', async (mode) => {
+    const p = await service.create({ name: `Up-${mode}`, durationSec: 30 })
+    const orig = (await service.importImages(p.id, [samplePng])).imported[0]!
+    const res = await service.importUpscaled(p.id, orig.id, wide, mode)
+    const up = res.assets.find((a) => a.source === 'upscaled')!
+    expect(up).toMatchObject({ width: 3840, height: 2160, format: 'png' })
+    const out = execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'stream=width,height,sample_aspect_ratio', '-of', 'csv=p=0', path.join(root, p.id, up.relativePath)])
+      .toString()
+      .trim()
+    expect(out).toMatch(/^3840,2160/)
+  })
+
+  it('deleting the upscaled asset unlinks it and restores the pending status', async () => {
+    const p = await service.create({ name: 'Up3', durationSec: 30 })
+    const orig = (await service.importImages(p.id, [samplePng])).imported[0]!
+    const withUp = await service.importUpscaled(p.id, orig.id, uhd, 'exact')
+    const up = withUp.assets.find((a) => a.source === 'upscaled')!
+    const res = await service.deleteAsset(p.id, up.id)
+    expect(res.assets).toHaveLength(1)
+    expect(res.assets[0]).toMatchObject({ id: orig.id, upscaleStatus: 'pending' })
+    expect(res.assets[0]!.upscaledAssetId).toBeUndefined()
+    expect(trashed).toContain(path.join(root, p.id, up.relativePath))
+  })
+
+  it('stores generation metadata and a sidecar file for generated images', async () => {
+    const p = await service.create({ name: 'Gen', durationSec: 30 })
+    const generation = { provider: 'codex', prompt: 'cabin', runId: 'thread-1', generatedAt: new Date().toISOString(), variantIndex: 0 }
+    const res = await service.addImages(p.id, [{ file: samplePng, source: 'generated', fileName: 'gen-1.png', generation }])
+    const asset = res.imported[0]!
+    expect(asset).toMatchObject({ source: 'generated', generation, relativePath: 'images/original/gen-1.png' })
+    const meta = JSON.parse(await fs.readFile(path.join(root, p.id, 'images/original/gen-1.png.meta.json'), 'utf8'))
+    expect(meta).toMatchObject({ prompt: 'cabin', runId: 'thread-1', assetId: asset.id })
+  })
+})

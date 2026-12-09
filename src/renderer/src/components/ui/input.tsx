@@ -29,3 +29,15 @@ export function NativeSelect({ className, ...props }: SelectHTMLAttributes<HTMLS
     />
   )
 }
+
+export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={cn(
+        'w-full resize-none rounded-md border border-border bg-bg px-2 py-1.5 text-xs text-fg placeholder:text-subtle focus:border-accent focus:outline-none disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    />
+  )
+}

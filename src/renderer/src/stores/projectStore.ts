@@ -20,6 +20,10 @@ interface ProjectState {
   /** Saves any pending change immediately. */
   flush: () => Promise<void>
   importImages: (filePaths?: string[]) => Promise<ImportImagesResult | null>
+  /** Flushes pending edits, then runs a main-side mutation that returns the updated project. */
+  mutate: (fn: (projectId: string) => Promise<Project>) => Promise<Project | null>
+  /** Re-reads the project from disk (after main-side changes such as generated images). */
+  reload: () => Promise<void>
 }
 
 let pending: ProjectPatch = {}
@@ -100,6 +104,23 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         timer = null
       }
       await save()
+    },
+
+    mutate: async (fn) => {
+      const project = get().project
+      if (!project) return null
+      await get().flush()
+      const next = await fn(project.id)
+      if (get().project?.id === next.id) set({ project: applyPatch(next, pending) })
+      return next
+    },
+
+    reload: async () => {
+      const project = get().project
+      if (!project) return
+      await get().flush()
+      const next = await call('projects:get', { id: project.id })
+      if (get().project?.id === next.id) set({ project: applyPatch(next, pending) })
     },
 
     importImages: async (filePaths) => {
