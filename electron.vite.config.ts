@@ -30,5 +30,14 @@ export default defineConfig({
       },
     },
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(import.meta.dirname, 'src/renderer/index.html'),
+          // Engine-only page: offline rendering (phase 5) and GPU tests.
+          render: resolve(import.meta.dirname, 'src/renderer/render.html'),
+        },
+      },
+    },
   },
 })

@@ -16,8 +16,11 @@ import type { GenerateSeed } from '@/features/generate/GenerateDialog'
 import { JobsButton } from '@/features/generate/JobsButton'
 import { LibraryPanel } from '@/features/library/LibraryPanel'
 import { onJobUpdate } from '@/stores/jobsStore'
+import { duplicateLayer } from '@shared/engine/layers'
+import { useEditorStore } from '@/stores/editorStore'
+import { useTransportStore } from '@/stores/transportStore'
 import { InspectorPanel } from './InspectorPanel'
-import type { Selection } from './InspectorPanel'
+import { LayersPanel } from './LayersPanel'
 import { PreviewPanel } from './PreviewPanel'
 import { TimelinePanel } from './TimelinePanel'
 import { useImportImages } from './useImportImages'
@@ -60,8 +63,18 @@ export function EditorView() {
   const openSettings = useAppStore((s) => s.openSettings)
   const importImages = useImportImages()
   const reload = useProjectStore((s) => s.reload)
-  const [selection, setSelection] = useState<Selection>(null)
-  const [leftTab, setLeftTab] = useState('project')
+  const selection = useEditorStore((s) => s.selection)
+  const setSelection = useEditorStore((s) => s.select)
+  const undo = useProjectStore((s) => s.undo)
+  const redo = useProjectStore((s) => s.redo)
+  const editScene = useProjectStore((s) => s.editScene)
+  const [leftTab, setLeftTab] = useState('layers')
+
+  // Fresh editor state per project.
+  useEffect(() => {
+    useEditorStore.setState({ selection: null, editingMaskId: null })
+    useTransportStore.setState({ time: 0, playing: false })
+  }, [project?.id])
   const [generate, setGenerate] = useState<{ open: boolean; seed?: GenerateSeed }>({ open: false })
 
   // When a generation for this project finishes, pick up the new images and select the first one.
@@ -81,7 +94,7 @@ export function EditorView() {
           toast.error(`Generación fallida: ${job.error ?? 'error desconocido'}`)
         }
       }),
-    [reload],
+    [reload, setSelection],
   )
 
   const goDashboard = async () => {
@@ -94,7 +107,37 @@ export function EditorView() {
     'mod+i': () => void importImages(),
     'mod+w': () => void goDashboard(),
     'mod+g': () => setGenerate({ open: true }),
+    'mod+z': undo,
+    'mod+shift+z': redo,
+    'mod+d': () => {
+      const sel = useEditorStore.getState().selection
+      if (sel?.type !== 'layer') return
+      editScene((s) => {
+        const i = s.layers.findIndex((l) => l.id === sel.id)
+        const src = s.layers[i]
+        if (!src) return {}
+        const copy = duplicateLayer(src, s.layers)
+        const layers = [...s.layers]
+        layers.splice(i + 1, 0, copy)
+        setSelection({ type: 'layer', id: copy.id })
+        return { layers }
+      })
+    },
+    backspace: () => deleteSelectedLayer(),
+    delete: () => deleteSelectedLayer(),
+    escape: () => {
+      if (useEditorStore.getState().editingMaskId) useEditorStore.getState().editMask(null)
+    },
   })
+
+  function deleteSelectedLayer() {
+    const sel = useEditorStore.getState().selection
+    if (sel?.type !== 'layer') return
+    const layer = useProjectStore.getState().project?.layers.find((l) => l.id === sel.id)
+    if (!layer || layer.locked) return
+    editScene((s) => ({ layers: s.layers.filter((l) => l.id !== sel.id) }))
+    setSelection(null)
+  }
 
   if (loading || !project) {
     return (
@@ -144,7 +187,8 @@ export function EditorView() {
               <Tabs.Root value={leftTab} onValueChange={setLeftTab} className="flex h-full flex-col bg-panel">
                 <Tabs.List className="flex h-8 shrink-0 border-b border-border bg-panel-2">
                   {[
-                    ['project', 'Proyecto'],
+                    ['layers', 'Capas'],
+                    ['project', 'Recursos'],
                     ['library', 'Biblioteca'],
                   ].map(([value, label]) => (
                     <Tabs.Trigger
@@ -156,6 +200,9 @@ export function EditorView() {
                     </Tabs.Trigger>
                   ))}
                 </Tabs.List>
+                <Tabs.Content value="layers" className="min-h-0 flex-1">
+                  <LayersPanel />
+                </Tabs.Content>
                 <Tabs.Content value="project" className="min-h-0 flex-1">
                   <AssetPanel
                     selectedAssetId={selection?.type === 'asset' ? selection.id : null}
@@ -176,7 +223,7 @@ export function EditorView() {
             </Panel>
             <Separator className={handle} />
             <Panel defaultSize={300} minSize={220} maxSize="40%">
-              <InspectorPanel selection={selection} onGenerateVariants={(seed) => setGenerate({ open: true, seed })} />
+              <InspectorPanel onGenerateVariants={(seed) => setGenerate({ open: true, seed })} />
             </Panel>
           </Group>
         </Panel>

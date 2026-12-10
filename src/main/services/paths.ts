@@ -32,6 +32,7 @@ export function toPortableRelative(root: string, absolutePath: string): string {
 export const PROJECT_SUBDIRS = [
   'images/original',
   'images/upscaled',
+  'videos',
   'masks',
   'audio',
   'renders',

@@ -10,6 +10,10 @@ export const scenePromptParamsSchema = z.object({
   objects: z.string().max(600).default(''),
   composition: z.string().max(300).default(''),
   realism: z.enum(['photorealistic', 'cinematic', 'stylized']).default('photorealistic'),
+  /** empty = unlit firebox ready for real fire footage; burning = painted fire; none = no fireplace clause. */
+  fireplace: z.enum(['none', 'empty', 'burning']).default('none'),
+  /** Keep steam/smoke out of the picture so it can be added as an effect without doubling. */
+  noBakedSteam: z.boolean().default(true),
   custom: z.string().max(2000).default(''),
 })
 export type ScenePromptParams = z.infer<typeof scenePromptParamsSchema>
@@ -23,6 +27,22 @@ export const STYLE_OPTIONS = [
   'cinematic film still',
   'sci-fi concept photography',
 ]
+export const FIREPLACE_LABELS: Record<ScenePromptParams['fireplace'], string> = {
+  none: 'No aplica',
+  empty: 'Apagada y vacía (lista para fuego real)',
+  burning: 'Encendida (fuego pintado)',
+}
+
+const FIREPLACE_TEXT: Record<ScenePromptParams['fireplace'], string> = {
+  none: '',
+  empty:
+    'The fireplace is unlit and its firebox is completely empty: no logs, no firewood, no grate, no andirons, no ashes and nothing else inside, only a dark soot-blackened back wall and floor, with no flames, no embers and no glow, leaving a clean dark opening where real fire footage will be composited later. No firewood stacked anywhere near the fireplace. The room is still warmly lit by lamps and candles.',
+  burning: 'The fireplace has a natural, calm burning fire.',
+}
+
+const NO_STEAM_TEXT =
+  'No visible steam, smoke, vapour or mist rising from cups, kettles, candles or anywhere else (these will be animated later).'
+
 export const REALISM_LABELS: Record<ScenePromptParams['realism'], string> = {
   photorealistic: 'Fotorrealista',
   cinematic: 'Cinematográfico',
@@ -40,6 +60,10 @@ const REALISM_TEXT: Record<ScenePromptParams['realism'], string> = {
  * Constraints that keep generated scenes usable as animated ambience backgrounds:
  * locked-off camera, clean areas for effects, no elements that look wrong when frozen.
  */
+/** Aesthetic direction shared by every scene: these videos are meant to be looked at calmly for hours. */
+export const RELAXING_AESTHETIC =
+  'The mood is serene, cozy and deeply relaxing, the kind of place you want to look at for hours: soft, warm, gentle light with smooth falloff and delicate contrast, no harsh highlights or deep crushed shadows, a harmonious limited colour palette, an uncluttered and tidy space with a few well-chosen objects, generous breathing room, clear calm focal points and an elegant, balanced, magazine-quality interior composition.'
+
 export const SCENE_CONSTRAINTS = [
   'Wide horizontal 16:9 landscape composition',
   'static locked-off camera at eye level, no tilt, no fisheye distortion',
@@ -61,6 +85,9 @@ export function buildScenePrompt(params: ScenePromptParams): string {
     p.lighting && `Lighting: ${p.lighting}.`,
     p.objects && `Include: ${p.objects}.`,
     p.composition && `Composition: ${p.composition}.`,
+    RELAXING_AESTHETIC,
+    FIREPLACE_TEXT[p.fireplace],
+    p.noBakedSteam ? NO_STEAM_TEXT : '',
     p.custom && p.custom.trim(),
     `Requirements: ${SCENE_CONSTRAINTS.join('; ')}.`,
   ]
@@ -87,8 +114,9 @@ export const SCENE_PRESETS: ScenePreset[] = [
       location: 'deep in a temperate rainforest',
       timeOfDay: 'night',
       weather: 'heavy rain',
-      lighting: 'warm firelight and table lamps inside, cold blue moonlight outside',
-      objects: 'stone fireplace with burning logs, armchair with knitted blanket, steaming mug of tea on a wooden table, bookshelves',
+      lighting: 'warm amber table lamps and candles inside, cold blue moonlight outside',
+      objects: 'stone fireplace, armchair with knitted blanket, a mug of tea on a wooden table, bookshelves',
+      fireplace: 'empty',
       composition: 'window on one side, fireplace on the other, balanced and calm',
     }),
   },
@@ -102,7 +130,8 @@ export const SCENE_PRESETS: ScenePreset[] = [
       timeOfDay: 'blue hour',
       weather: 'snowfall',
       lighting: 'warm amber interior light, soft blue snowy light outside',
-      objects: 'crackling fireplace, sheepskin rug, wooden beams, candles, a cup of hot cocoa',
+      objects: 'stone fireplace, sheepskin rug, wooden beams, candles, a cup of hot cocoa',
+      fireplace: 'empty',
       composition: 'large window centered, fireplace on the right',
     }),
   },
@@ -143,8 +172,9 @@ export const SCENE_PRESETS: ScenePreset[] = [
       location: 'in a village in the countryside',
       timeOfDay: 'night',
       weather: 'light rain',
-      lighting: 'large hearth fire, candles and oil lanterns, deep warm shadows',
-      objects: 'big stone hearth with fire, wooden barrels, tankards, candles, a small leaded-glass window',
+      lighting: 'candles and oil lanterns, deep warm shadows',
+      objects: 'big stone hearth fireplace, wooden barrels, tankards, candles, a small leaded-glass window',
+      fireplace: 'empty',
       composition: 'hearth as focal point, room receding into shadow',
       realism: 'cinematic',
     }),
@@ -200,8 +230,9 @@ export const SCENE_PRESETS: ScenePreset[] = [
       location: 'inside an old university',
       timeOfDay: 'night',
       weather: 'thunderstorm',
-      lighting: 'green banker lamps, candles, a fireplace, faint storm light from arched windows',
-      objects: 'leather armchair, stacks of old books, globe, fireplace, tall arched windows',
+      lighting: 'green banker lamps, candles, faint storm light from arched windows',
+      objects: 'leather armchair, stacks of old books, globe, stone fireplace, tall arched windows',
+      fireplace: 'empty',
       composition: 'deep perspective along the shelves, desk in the foreground',
       realism: 'cinematic',
     }),
@@ -216,7 +247,7 @@ export const SCENE_PRESETS: ScenePreset[] = [
       timeOfDay: 'late night',
       weather: 'light rain',
       lighting: 'warm pendant lights inside, reflections of streetlights on the wet street',
-      objects: 'wooden counter, espresso machine, steaming coffee cup on a table, plants',
+      objects: 'wooden counter, espresso machine, a coffee cup on a table, plants',
       composition: 'window on the left, counter receding on the right',
     }),
   },
@@ -244,8 +275,9 @@ export const SCENE_PRESETS: ScenePreset[] = [
       location: 'on a lonely hill',
       timeOfDay: 'night',
       weather: 'thunderstorm',
-      lighting: 'fireplace and candelabras, cold storm light through the windows',
-      objects: 'marble fireplace with fire, velvet armchairs, grand piano, heavy curtains, tall windows',
+      lighting: 'candelabras and lamps, cold storm light through the windows',
+      objects: 'marble fireplace, velvet armchairs, grand piano, heavy curtains, tall windows',
+      fireplace: 'empty',
       composition: 'windows at the back, fireplace on the side',
       realism: 'cinematic',
     }),

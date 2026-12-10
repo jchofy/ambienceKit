@@ -119,9 +119,10 @@ export function LibraryPanel({ selectedId, onSelect }: { selectedId: string | nu
   const [newCategory, setNewCategory] = useState('')
   const audio = useAudioPreview()
 
+  // Re-read on every visit: files can be added to the library outside this window.
   useEffect(() => {
-    if (!index) void load()
-  }, [index, load])
+    void load()
+  }, [load])
 
   const reportImport = (res: Awaited<ReturnType<typeof importFiles>>) => {
     if (res.imported.length) toast.success(`${res.imported.length} recurso(s) añadidos a la biblioteca`)
@@ -272,7 +273,7 @@ export function LibraryPanel({ selectedId, onSelect }: { selectedId: string | nu
               <ContextMenu
                 key={item.id}
                 items={[
-                  ...(['image', 'texture'].includes(item.kind) && project
+                  ...(['image', 'texture', 'video'].includes(item.kind) && project
                     ? [{ label: 'Añadir al proyecto', icon: <ImagePlus />, onSelect: () => void addToProject(item) }]
                     : []),
                   {

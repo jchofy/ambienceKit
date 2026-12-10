@@ -12,7 +12,7 @@ export function InspectorSection({ title, children }: { title: string; children:
 
 export function InspectorRow({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[88px_1fr] items-center gap-2">
+    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2">
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
     </div>

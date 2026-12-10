@@ -68,10 +68,9 @@ test('crear proyecto, importar imagen, autoguardado y recuperación', async () =
   ;({ app, page } = await launch())
   await expect(page.getByTestId('editor-project-name')).toHaveText('Rainy Cabin')
   await expect(page.locator('#insp-seed')).toHaveValue('12345')
+  await page.getByRole('tab', { name: 'Recursos' }).click()
   await expect(page.getByTestId('asset-resolution')).toHaveText('1920×1080')
-  await expect(page.getByTestId('stage-background')).toBeVisible()
-  const loaded = await page.getByTestId('stage-background').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)
-  expect(loaded).toBe(1920)
+  await expect(page.getByTestId('stage-canvas')).toBeVisible()
 
   // Back to the dashboard: the card shows up with its thumbnail.
   await page.getByRole('button', { name: 'Volver a proyectos' }).click()
@@ -92,7 +91,7 @@ test('escalado 4K vinculado y biblioteca a través del IPC real', async () => {
 
   const { app, page } = await launch()
   const inv = (channel: string, input?: unknown) =>
-    page.evaluate(([c, i]) => (window.ambience.invoke as (c: string, i?: unknown) => Promise<unknown>)(c, i), [channel, input] as const) as Promise<{
+    page.evaluate(([c, i]) => (window.ambience.invoke as unknown as (c: string, i?: unknown) => Promise<unknown>)(c, i), [channel, input] as const) as Promise<{
       ok: boolean
       data: never
       error?: string

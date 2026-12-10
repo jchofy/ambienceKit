@@ -4,7 +4,10 @@ import type { Project } from '@shared/schemas/project'
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>
 
 /** migrations[n] upgrades a document from schemaVersion n to n + 1. */
-const migrations: Record<number, Migration> = {}
+const migrations: Record<number, Migration> = {
+  // v1 → v2: typed visual layers and masks. v1 never produced layers (the editor had none yet).
+  1: (doc) => ({ ...doc, layers: [], masks: [] }),
+}
 
 export class ProjectVersionError extends Error {}
 

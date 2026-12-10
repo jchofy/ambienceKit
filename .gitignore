@@ -16,3 +16,8 @@ data/
 *.flac
 *.aac
 *.m4a
+
+# Secrets (API keys) never go into git
+.env
+.env.*
+!.env.example

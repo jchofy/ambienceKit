@@ -19,3 +19,21 @@ describe('buildScenePrompt', () => {
     for (const p of SCENE_PRESETS) expect(buildScenePrompt(p.params).length).toBeGreaterThan(200)
   })
 })
+
+describe('effect-ready prompts', () => {
+  it('asks for an unlit, empty firebox and no painted steam', () => {
+    const prompt = buildScenePrompt(scenePromptParamsSchema.parse({ theme: 'cabin', fireplace: 'empty' }))
+    expect(prompt).toContain('unlit')
+    expect(prompt).toContain('no flames')
+    expect(prompt).toContain('no logs')
+    expect(prompt).not.toContain('unlit logs')
+    expect(prompt).toContain('No visible steam')
+  })
+  it('presets with a fireplace default to an empty one and never ask for painted fire or steam', () => {
+    for (const p of SCENE_PRESETS) {
+      const text = buildScenePrompt(p.params).toLowerCase()
+      expect(text).not.toMatch(/burning logs|crackling|steaming/)
+      if (/fireplace|hearth/.test(p.params.objects)) expect(p.params.fireplace).toBe('empty')
+    }
+  })
+})

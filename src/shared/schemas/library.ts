@@ -87,6 +87,8 @@ export const mediaInfoSchema = z.object({
   channels: z.number().int().positive().optional(),
   codec: z.string().optional(),
   hasAlpha: z.boolean().optional(),
+  /** Videos: the stored file was baked into a seamless loop at import. */
+  seamlessLoop: z.boolean().optional(),
 })
 export type MediaInfo = z.infer<typeof mediaInfoSchema>
 

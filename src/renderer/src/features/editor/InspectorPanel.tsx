@@ -11,7 +11,10 @@ import { useLibraryStore } from '@/stores/libraryStore'
 import { useProjectStore } from '@/stores/projectStore'
 import type { GenerateSeed } from '@/features/generate/GenerateDialog'
 import { LibraryInspector } from '@/features/library/LibraryInspector'
+import { useEditorStore } from '@/stores/editorStore'
 import { AssetInspector } from './AssetInspector'
+import { LayerInspector } from './LayerInspector'
+import { MaskInspector } from './MaskInspector'
 import { InspectorRow, InspectorSection } from './InspectorParts'
 
 const RESOLUTIONS = [
@@ -41,15 +44,34 @@ function CommitInput({ value, onCommit, ...props }: { value: string; onCommit: (
   )
 }
 
-export type Selection = { type: 'asset'; id: string } | { type: 'library'; id: string } | null
+function BackgroundInspector() {
+  const project = useProjectStore((s) => s.project)
+  const editScene = useProjectStore((s) => s.editScene)
+  if (!project) return null
+  const images = project.assets.filter((a) => a.kind === 'image')
+  return (
+    <InspectorSection title="Fondo">
+      <InspectorRow label="Imagen" htmlFor="bg-asset">
+        <NativeSelect
+          id="bg-asset"
+          value={project.backgroundAssetId ?? ''}
+          onChange={(e) => editScene(() => ({ backgroundAssetId: e.target.value || undefined }))}
+        >
+          <option value="">Sin fondo</option>
+          {images.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name} ({a.width}×{a.height})
+            </option>
+          ))}
+        </NativeSelect>
+      </InspectorRow>
+      <p className="text-[10px] text-subtle">El fondo cubre todo el encuadre (recorte centrado). Usa la versión 4K para exportar a 3840×2160.</p>
+    </InspectorSection>
+  )
+}
 
-export function InspectorPanel({
-  selection,
-  onGenerateVariants,
-}: {
-  selection: Selection
-  onGenerateVariants: (seed: GenerateSeed) => void
-}) {
+export function InspectorPanel({ onGenerateVariants }: { onGenerateVariants: (seed: GenerateSeed) => void }) {
+  const selection = useEditorStore((s) => s.selection)
   const project = useProjectStore((s) => s.project)
   const patch = useProjectStore((s) => s.patch)
   const library = useLibraryStore((s) => s.index)
@@ -57,6 +79,8 @@ export function InspectorPanel({
   const asset =
     selection?.type === 'asset' ? project.assets.find((a): a is ImageAsset => a.id === selection.id && a.kind === 'image') : undefined
   const libraryItem = selection?.type === 'library' ? library?.items.find((i) => i.id === selection.id) : undefined
+  const layer = selection?.type === 'layer' ? project.layers.find((l) => l.id === selection.id) : undefined
+  const mask = selection?.type === 'mask' ? project.masks.find((m) => m.id === selection.id) : undefined
   const resKey = `${project.resolution.width}x${project.resolution.height}`
   const presetMatch = DURATION_PRESETS.some((d) => d.seconds === project.durationSec)
 
@@ -64,6 +88,11 @@ export function InspectorPanel({
     <div className="flex h-full flex-col bg-panel">
       <PanelHeader title="Inspector" />
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {selection?.type === 'asset' && asset ? <AssetInspector asset={asset} onGenerateVariants={onGenerateVariants} /> : null}
+        {selection?.type === 'library' && libraryItem ? <LibraryInspector item={libraryItem} /> : null}
+        {selection?.type === 'layer' && layer ? <LayerInspector key={layer.id} layer={layer} /> : null}
+        {selection?.type === 'mask' && mask ? <MaskInspector mask={mask} /> : null}
+        {selection?.type === 'background' ? <BackgroundInspector /> : null}
         <InspectorSection title="Proyecto">
           <InspectorRow label="Nombre" htmlFor="insp-name">
             <CommitInput
@@ -161,10 +190,6 @@ export function InspectorPanel({
           </p>
         </InspectorSection>
 
-        {selection?.type === 'asset' && asset ? (
-          <AssetInspector asset={asset} onGenerateVariants={onGenerateVariants} />
-        ) : null}
-        {selection?.type === 'library' && libraryItem ? <LibraryInspector item={libraryItem} /> : null}
       </div>
     </div>
   )

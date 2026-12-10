@@ -1,17 +1,10 @@
 import { z } from 'zod'
+import { layerSchema, maskSchema } from './layers'
+import { idSchema, relativePathSchema } from './project-base'
 
-export const PROJECT_SCHEMA_VERSION = 1
+export const PROJECT_SCHEMA_VERSION = 2
 
-export const idSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/, 'Identificador no válido')
-
-/** Path relative to a project or library folder, never absolute and never escaping upward. */
-export const relativePathSchema = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine((p) => !p.startsWith('/') && !/^[a-zA-Z]:/.test(p) && !p.split(/[\\/]/).includes('..'), {
-    message: 'Ruta relativa no válida',
-  })
+export { idSchema, relativePathSchema } from './project-base'
 
 export const resolutionSchema = z.object({
   width: z.number().int().min(16).max(8192),
@@ -58,19 +51,38 @@ export const imageAssetSchema = z.object({
 })
 export type ImageAsset = z.infer<typeof imageAssetSchema>
 
-export const assetSchema = z.discriminatedUnion('kind', [imageAssetSchema])
+export const videoAssetSchema = z.object({
+  id: idSchema,
+  kind: z.literal('video'),
+  name: z.string().min(1).max(200),
+  relativePath: relativePathSchema,
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  durationSec: z.number().positive(),
+  fps: z.number().positive(),
+  codec: z.string(),
+  hasAlpha: z.boolean().default(false),
+  /** Mean brightness (0..1) of every source frame, measured at import; drives light synced to the clip. */
+  lumaCurve: z.array(z.number().min(0).max(1)).max(200_000).optional(),
+  /** The stored file was baked into a seamless loop at import: the engine adds no extra loop fade. */
+  seamlessLoop: z.boolean().optional(),
+  /**
+   * Background analysed at import: 'black' clips (fire on black) are composited on any backdrop with
+   * `solidMatteRelativePath` (logs/embers stay opaque, flames add light). Absent = not analysed yet.
+   */
+  background: z.enum(['black', 'other']).optional(),
+  solidMatteRelativePath: relativePathSchema.optional(),
+  sizeBytes: z.number().int().nonnegative(),
+  importedAt: z.string(),
+  source: z.enum(['import', 'library']),
+  libraryItemId: idSchema.optional(),
+})
+export type VideoAsset = z.infer<typeof videoAssetSchema>
+
+export const assetSchema = z.discriminatedUnion('kind', [imageAssetSchema, videoAssetSchema])
 export type Asset = z.infer<typeof assetSchema>
 
-/** Visual layers are fully specified in phase 3; phase 1 keeps the shape open but typed. */
-export const layerSchema = z.object({
-  id: idSchema,
-  type: z.string(),
-  name: z.string(),
-  visible: z.boolean().default(true),
-  locked: z.boolean().default(false),
-  config: z.record(z.string(), z.unknown()).default({}),
-})
-export type Layer = z.infer<typeof layerSchema>
+export type { Layer, Mask } from './layers'
 
 export const audioTrackSchema = z.object({
   id: idSchema,
@@ -112,6 +124,7 @@ export const projectSchema = z.object({
   backgroundAssetId: idSchema.optional(),
   assets: z.array(assetSchema),
   layers: z.array(layerSchema),
+  masks: z.array(maskSchema),
   audioTracks: z.array(audioTrackSchema),
   exportSettings: exportSettingsSchema,
   exportStatus: exportStatusSchema,
@@ -173,6 +186,7 @@ export const projectPatchSchema = z
     seed: z.number().int().min(0).max(0xffffffff),
     backgroundAssetId: idSchema.nullable(),
     layers: z.array(layerSchema),
+    masks: z.array(maskSchema),
     audioTracks: z.array(audioTrackSchema),
     exportSettings: exportSettingsSchema,
   })

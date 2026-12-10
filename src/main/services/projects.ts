@@ -4,12 +4,13 @@ import path from 'node:path'
 import { projectMediaUrl } from '@shared/ipc'
 import type { ImportImagesResult } from '@shared/ipc'
 import { DEFAULT_EXPORT_SETTINGS, PROJECT_SCHEMA_VERSION, projectSchema } from '@shared/schemas/project'
-import type { GenerationInfo, ImageAsset, Project, ProjectPatch, ProjectSummary } from '@shared/schemas/project'
+import type { Asset, GenerationInfo, ImageAsset, Project, ProjectPatch, ProjectSummary, VideoAsset } from '@shared/schemas/project'
 import { copyUnique, pathExists, readJson, uniquePath, writeJsonAtomic } from './fsUtils'
 import { logger } from './logger'
-import { conformTo4k, createThumbnail, hasImageExtension, probeImage, UHD } from './media'
+import { buildSolidMatte, conformTo4k, createThumbnail, hasImageExtension, measureLumaCurve, probeImage, probeMedia, UHD } from './media'
 import type { FitMode } from './media'
 import { PROJECT_SUBDIRS, resolveInside, toPortableRelative } from './paths'
+import { storeLoopVideo } from './videoLoop'
 import { migrateProject } from './projectMigrations'
 
 export const PROJECT_FILE = 'project.json'
@@ -38,6 +39,8 @@ export interface ImageIngestEntry {
 function isUhdOrLarger(size: { width: number; height: number }): boolean {
   return size.width >= UHD.width && size.height >= UHD.height
 }
+
+const VIDEO_EXT = ['.mp4', '.mov', '.webm', '.mkv', '.m4v']
 
 export function newId(): string {
   return randomUUID()
@@ -83,6 +86,7 @@ export class ProjectService {
       seed: randomInt(0, 2 ** 31),
       assets: [],
       layers: [],
+      masks: [],
       audioTracks: [],
       exportSettings: { ...DEFAULT_EXPORT_SETTINGS },
       exportStatus: 'never',
@@ -214,8 +218,125 @@ export class ProjectService {
     })
   }
 
-  /** Absolute path of an image asset (resolved safely inside the project). */
-  async assetFile(id: string, assetId: string): Promise<{ asset: ImageAsset; file: string }> {
+  /** Validates (ffprobe) and copies video clips into videos/, never overwriting. */
+  async addVideos(
+    id: string,
+    entries: Array<{
+      file: string
+      source: VideoAsset['source']
+      libraryItemId?: string
+      displayName?: string
+      /** The file is already a baked seamless loop (library item): copy it as is. */
+      seamlessLoop?: boolean
+    }>,
+  ): Promise<{ imported: VideoAsset[]; failed: Array<{ file: string; error: string }>; project: Project }> {
+    return this.withLock(id, async () => {
+      let project = await this.read(id)
+      const dir = this.projectDir(id)
+      const ffprobe = await this.deps.ffprobePath()
+      const imported: VideoAsset[] = []
+      const failed: Array<{ file: string; error: string }> = []
+      for (const entry of entries) {
+        try {
+          if (!VIDEO_EXT.includes(path.extname(entry.file).toLowerCase())) throw new Error('Extensión no soportada (MP4, MOV, WebM)')
+          await fs.stat(entry.file)
+          const source = await probeMedia(ffprobe, entry.file)
+          if (source.kind !== 'video' || !source.width || !source.height || !source.durationSec || !source.fps) {
+            throw new Error('No es un vídeo válido')
+          }
+          const videosDir = path.join(dir, 'videos')
+          const stored = entry.seamlessLoop
+            ? { file: await copyUnique(entry.file, videosDir), seamlessLoop: true }
+            : await storeLoopVideo({ ffmpeg: await this.deps.ffmpegPath(), ffprobe }, entry.file, videosDir, {
+                fps: source.fps,
+                hasAlpha: source.hasAlpha,
+              })
+          const dest = stored.file
+          const info = await probeMedia(ffprobe, dest)
+          if (info.kind !== 'video' || !info.width || !info.height || !info.durationSec || !info.fps) {
+            throw new Error('No es un vídeo válido')
+          }
+          const lumaCurve = await measureLumaCurve(await this.deps.ffmpegPath(), dest).catch((e: Error) => {
+            logger.warn('projects', 'Curva de brillo no disponible', e.message)
+            return undefined
+          })
+          imported.push({
+            id: newId(),
+            kind: 'video',
+            name: entry.displayName ?? path.basename(dest),
+            relativePath: toPortableRelative(dir, dest),
+            width: info.width,
+            height: info.height,
+            durationSec: info.durationSec,
+            fps: info.fps,
+            codec: info.codec ?? '',
+            hasAlpha: info.hasAlpha ?? false,
+            ...(lumaCurve?.length ? { lumaCurve } : {}),
+            ...(stored.seamlessLoop ? { seamlessLoop: true } : {}),
+            ...(await this.analyseBackground(dir, dest, info)),
+            sizeBytes: (await fs.stat(dest)).size,
+            importedAt: new Date().toISOString(),
+            source: entry.source,
+            ...(entry.libraryItemId ? { libraryItemId: entry.libraryItemId } : {}),
+          })
+        } catch (error) {
+          failed.push({ file: path.basename(entry.file), error: (error as Error).message })
+        }
+      }
+      if (imported.length) project = await this.write({ ...project, assets: [...project.assets, ...imported] })
+      return { imported, failed, project }
+    })
+  }
+
+  /** Copies a PNG mask into masks/ and returns its project-relative path. */
+  async importMaskPng(id: string, file: string): Promise<{ relativePath: string; width: number; height: number }> {
+    const info = await probeImage(await this.deps.ffprobePath(), file)
+    if (info.format !== 'png') throw new Error('Las máscaras importadas deben ser PNG')
+    const dir = this.projectDir(id)
+    const dest = await copyUnique(file, path.join(dir, 'masks'))
+    return { relativePath: toPortableRelative(dir, dest), width: info.width, height: info.height }
+  }
+
+  /** Absolute path of an asset (resolved safely inside the project). */
+  /**
+   * Analyses videos imported before background detection existed (runs once per asset, when the
+   * project is opened). Only `assets` changes, which editor autosaves never send, so it is safe while open.
+   */
+  async ensureVideoBackgrounds(id: string): Promise<Project> {
+    const pending = (await this.read(id)).assets.filter((a) => a.kind === 'video' && !a.background)
+    if (!pending.length) return this.read(id)
+    return this.withLock(id, async () => {
+      const project = await this.read(id)
+      const dir = this.projectDir(id)
+      const assets = await Promise.all(
+        project.assets.map(async (a) => {
+          if (a.kind !== 'video' || a.background) return a
+          const file = resolveInside(dir, a.relativePath)
+          return { ...a, ...(await this.analyseBackground(dir, file, a)) }
+        }),
+      )
+      return this.write({ ...project, assets })
+    })
+  }
+
+  /** Black-background detection + solid matte (see `buildSolidMatte`); never fails the import. */
+  private async analyseBackground(
+    dir: string,
+    file: string,
+    info: { width?: number; height?: number },
+  ): Promise<Pick<VideoAsset, 'background' | 'solidMatteRelativePath'>> {
+    if (!info.width || !info.height) return {}
+    try {
+      const matte = await uniquePath(path.dirname(file), `${path.basename(file, path.extname(file))}.matte.png`)
+      const res = await buildSolidMatte(await this.deps.ffmpegPath(), { width: info.width, height: info.height }, file, matte)
+      return res.blackBackground ? { background: 'black', solidMatteRelativePath: toPortableRelative(dir, matte) } : { background: 'other' }
+    } catch (error) {
+      logger.warn('projects', `Análisis de fondo no disponible para ${path.basename(file)}`, (error as Error).message)
+      return { background: 'other' }
+    }
+  }
+
+  async assetFile(id: string, assetId: string): Promise<{ asset: Asset; file: string }> {
     const project = await this.read(id)
     const asset = project.assets.find((a) => a.id === assetId)
     if (!asset) throw new Error('Recurso no encontrado')
@@ -231,7 +352,7 @@ export class ProjectService {
     return this.withLock(id, async () => {
       const project = await this.read(id)
       const original = project.assets.find((a) => a.id === originalAssetId)
-      if (!original) throw new Error('Imagen original no encontrada')
+      if (!original || original.kind !== 'image') throw new Error('Imagen original no encontrada')
       if (original.source === 'upscaled') throw new Error('Esa imagen ya es una versión escalada')
       if (!hasImageExtension(file)) throw new Error('Extensión no soportada (PNG, JPEG o WebP)')
       const ffprobe = await this.deps.ffprobePath()
@@ -292,7 +413,8 @@ export class ProjectService {
       if (await pathExists(`${file}.meta.json`)) await this.deps.trash(`${file}.meta.json`)
       const assets = project.assets
         .filter((a) => a.id !== assetId)
-        .map((a) => {
+        .map((a): Asset => {
+          if (a.kind !== 'image') return a
           if (a.upscaledAssetId === assetId) {
             const { upscaledAssetId: _u, ...rest } = a
             return { ...rest, upscaleStatus: isUhdOrLarger(a) ? ('done' as const) : ('pending' as const) }

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { ImageProviderInfo } from '@shared/ipc'
 import {
   buildScenePrompt,
+  FIREPLACE_LABELS,
   REALISM_LABELS,
   SCENE_PRESETS,
   scenePromptParamsSchema,
@@ -184,6 +185,26 @@ export function GenerateDialog({
             <Field label="Iluminación" id="lighting" value={params.lighting} onChange={set('lighting')} />
             <Field label="Objetos" id="objects" value={params.objects} onChange={set('objects')} />
             <Field label="Composición" id="composition" value={params.composition} onChange={set('composition')} />
+            <div className="grid grid-cols-2 items-end gap-2.5">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="gen-fireplace">Chimenea</Label>
+                <NativeSelect
+                  id="gen-fireplace"
+                  value={params.fireplace}
+                  onChange={(e) => setParams((p) => ({ ...p, fireplace: e.target.value as ScenePromptParams['fireplace'] }))}
+                >
+                  {Object.entries(FIREPLACE_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <label className="flex h-7 items-center gap-1.5 text-[11px] text-muted" title="Así puedes añadir el vapor como efecto sin que se vea doble">
+                <input type="checkbox" checked={params.noBakedSteam} onChange={(e) => setParams((p) => ({ ...p, noBakedSteam: e.target.checked }))} />
+                Sin vapor ni humo pintados
+              </label>
+            </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="gen-custom">Prompt personalizado (se añade al final)</Label>
               <Textarea id="gen-custom" rows={2} value={params.custom} onChange={(e) => set('custom')(e.target.value)} />

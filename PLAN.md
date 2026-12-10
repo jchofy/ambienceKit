@@ -111,7 +111,7 @@ constructor de prompts con 12 presets, flujo de escalado manual (estado pendient
 3840×2160, opciones crop/fit/cancelar con FFmpeg sin deformar), biblioteca de recursos (tags, categorías, favoritos, licencias).
 **Aceptación:** generación real desde la app termina con imagen copiada al proyecto; importar 4K vinculado.
 
-### Fase 3 — Motor visual
+### Fase 3 — Motor visual ✅ (2026-12-09)
 PixiJS SceneGraph, capas (todas las props comunes), transform gizmo, undo/redo, efectos: lluvia (+ cristal), nieve,
 fuego (+ clip de vídeo alternativo), vapor/humo, iluminación dinámica; editor de máscaras (rect, elipse, polígono,
 lazo, pincel, borrador, invertir, feather, importar PNG). Preview con zoom/pan/fullscreen/resolución.
@@ -144,6 +144,18 @@ efectos (estrellas, niebla, polvo, agua, nubes, luciérnagas, vegetación), docu
   razón de portabilidad. Las imágenes de biblioteca se **copian** al proyecto al usarlas (proyecto autocontenido).
 - **Generación**: sin `--ephemeral` (no verificado que conserve `generated_images`). Ver `docs/image-generation.md`.
 - **Portapapeles**: Electron 45 sustituyó `clipboard.writeImage` por `clipboard.write([ClipboardItem])`.
+
+- **Fase 3:** compositor propio (QuadPass GLSL sobre PixiJS) con acumulador opaco y blend modes en shader;
+  efectos 100 % procedurales y deterministas; fondo del proyecto separado de las capas; historial deshacer/rehacer por
+  instantáneas de capas+máscaras con agrupación de arrastres; `render.html` como página de motor sin UI.
+  Formato de proyecto v2 (capas tipadas, máscaras, vídeos) con migración desde v1. Ver `docs/effects.md`.
+- **Fuego real (Fase 3+):** clips generados sobre negro puro (fotograma con Codex → Veo/Hailuo vía Lumenon, inicio = fin).
+  Al importar cualquier vídeo se **hornea un bucle perfecto** (recorta el final forzado ~0,25 s y funde ~1,5 s de la
+  cola con la cabeza; `seamlessLoopPlan`), sin tocar el original. Los clips sobre negro reciben una **máscara de partes
+  estables** (mín./máx. temporal + cierre + relleno de huecos; `buildSolidMatte`): troncos opacos, llamas aditivas con
+  cobertura ≤ su brillo, así se componen sobre cualquier fondo (sin croma: el verde contamina la llama). Los vídeos
+  antiguos se analizan al abrir el proyecto. «Oscurecer madera» distingue madera de llama por saturación, no por brillo.
+  «Luz de chimenea (IA)»: mapa de ganancia entre placa apagada/encendida, sincronizado con la curva de brillo del clip.
 
 ## 4. Riesgos
 

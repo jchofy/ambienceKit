@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { idSchema, projectPatchSchema, relativePathSchema } from './schemas/project'
-import type { ImageAsset, Project, ProjectSummary } from './schemas/project'
+import type { ImageAsset, Project, ProjectSummary, VideoAsset } from './schemas/project'
 import { scenePromptParamsSchema } from './prompts'
 import { libraryItemPatchSchema, libraryKindSchema } from './schemas/library'
 import { settingsPatchSchema } from './schemas/settings'
@@ -42,6 +42,11 @@ export const ipcInputSchemas = {
     filePaths: z.array(z.string().min(1).max(4096)).max(100).optional(),
   }),
   'assets:reveal': z.object({ projectId: idSchema, relativePath: relativePathSchema }),
+  'assets:importVideos': z.object({
+    projectId: idSchema,
+    filePaths: z.array(z.string().min(1).max(4096)).max(50).optional(),
+  }),
+  'masks:importPng': z.object({ projectId: idSchema }),
   'assets:exportCopy': z.object({ projectId: idSchema, assetId: idSchema }),
   'assets:copyToClipboard': z.object({ projectId: idSchema, assetId: idSchema }),
   'assets:delete': z.object({ projectId: idSchema, assetId: idSchema }),
@@ -133,6 +138,8 @@ export interface IpcOutputs {
 
   'assets:importImages': ImportImagesResult
   'assets:reveal': void
+  'assets:importVideos': { imported: VideoAsset[]; failed: Array<{ file: string; error: string }>; project: Project }
+  'masks:importPng': { relativePath: string; width: number; height: number } | null
   'assets:exportCopy': string | null
   'assets:copyToClipboard': void
   'assets:delete': Project
@@ -155,7 +162,7 @@ export interface IpcOutputs {
   'library:removeCategory': LibraryIndex
   'library:attachLicense': LibraryItem | null
   'library:openLicense': void
-  'library:addToProject': ImportImagesResult
+  'library:addToProject': { project: Project; imported: number; failed: Array<{ file: string; error: string }> }
 
   'app:openLogsFolder': void
   'app:clearCache': { removedEntries: number }

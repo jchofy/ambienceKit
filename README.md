@@ -3,8 +3,9 @@
 Aplicación de escritorio local (Electron + React + TypeScript) para componer y renderizar vídeos ambientales
 fotorrealistas en 4K destinados a retransmisión en YouTube mediante FFmpeg.
 
-Estado: **Fases 1 y 2 completadas** (base, proyectos, ajustes, generación de imágenes con Codex CLI, flujo de
-escalado manual a 4K y biblioteca de recursos). Documentación: [docs/image-generation.md](docs/image-generation.md).
+Estado: **Fases 1, 2 y 3 completadas** (base, proyectos, ajustes, generación de imágenes con Codex CLI, flujo de
+escalado manual a 4K, biblioteca de recursos, motor de escenas con capas, máscaras y efectos GLSL).
+Documentación: [docs/image-generation.md](docs/image-generation.md), [docs/effects.md](docs/effects.md).
 Ver [PLAN.md](PLAN.md) para la arquitectura y las fases siguientes.
 
 ## Requisitos
@@ -51,9 +52,15 @@ Los ajustes de la app (rutas, último proyecto abierto) se guardan en `settings.
 | ⌘S | Guardar ahora (además del autoguardado) |
 | ⌘I | Importar imágenes |
 | ⌘G | Generar escenario con Codex |
+| Espacio | Reproducir / pausar la previsualización |
+| ← / → · Inicio | Fotograma anterior / siguiente · ir al inicio |
+| ⌘Z / ⇧⌘Z | Deshacer / rehacer (capas, máscaras, fondo) |
+| ⌘D · ⌫ | Duplicar / eliminar la capa seleccionada |
+| R E P L B X | Herramientas de máscara: rectángulo, elipse, polígono, lazo, pincel, borrador |
+| Esc | Salir de la edición de máscara |
 | ⌘W | Volver a proyectos |
 | ⌘, | Ajustes |
 | ⌘0 / ⌘1 | Visor: ajustar / 100 % |
 | ⌘+ / ⌘− | Visor: zoom |
 | F | Visor a pantalla completa |
-| Espacio/Alt + arrastrar, botón central | Desplazar el visor |
+| Alt + arrastrar, botón central | Desplazar el visor |

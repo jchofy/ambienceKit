@@ -24,7 +24,7 @@ const SOURCE_LABEL: Record<ImageAsset['source'], string> = {
 
 export function AssetInspector({ asset, onGenerateVariants }: { asset: ImageAsset; onGenerateVariants: (seed: GenerateSeed) => void }) {
   const project = useProjectStore((s) => s.project)
-  const patch = useProjectStore((s) => s.patch)
+  const editScene = useProjectStore((s) => s.editScene)
   const mutate = useProjectStore((s) => s.mutate)
   const flush = useProjectStore((s) => s.flush)
   const [decision, setDecision] = useState<UpscaleDecision | null>(null)
@@ -98,7 +98,7 @@ export function AssetInspector({ asset, onGenerateVariants }: { asset: ImageAsse
           </span>
         </InspectorRow>
         <div className="flex flex-wrap gap-1">
-          <Button size="sm" disabled={isBackground} onClick={() => patch({ backgroundAssetId: asset.id })}>
+          <Button size="sm" disabled={isBackground} onClick={() => editScene(() => ({ backgroundAssetId: asset.id }))}>
             <Wallpaper /> {isBackground ? 'Es el fondo' : 'Usar como fondo'}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void call('assets:reveal', { projectId: project.id, relativePath: asset.relativePath })}>
@@ -155,7 +155,7 @@ export function AssetInspector({ asset, onGenerateVariants }: { asset: ImageAsse
               <Button
                 size="sm"
                 disabled={project.backgroundAssetId === linked.id}
-                onClick={() => patch({ backgroundAssetId: linked.id })}
+                onClick={() => editScene(() => ({ backgroundAssetId: linked.id }))}
                 className="self-start"
               >
                 <Wallpaper /> {project.backgroundAssetId === linked.id ? 'La versión 4K es el fondo' : 'Usar versión 4K como fondo'}

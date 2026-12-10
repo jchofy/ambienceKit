@@ -19,3 +19,7 @@
 - UI en español, tema oscuro, acento violeta, componentes en `components/ui`. No añadir botones sin funcionalidad
   real: si algo llega en una fase posterior se indica con `PhaseNotice`.
 - Antes de dar algo por terminado: `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`.
+- Motor (`src/renderer/src/engine`): `renderAt(t)` debe seguir siendo determinista — sin reloj real ni `Math.random`
+  en shaders o capas; usar `hashU`/`hash*` con `uSeed`. Distancias en unidades de altura del encuadre. Partículas con
+  `loopRate()`/`wave()`. Nuevos efectos: ver `docs/effects.md`. Los shaders llevan `#version 300 es` (lo añade `QuadPass`).
+- Tests de GPU: `tests/e2e/engine.spec.ts` (determinismo, costura de bucle, máscaras, vídeo).

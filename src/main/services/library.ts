@@ -12,6 +12,7 @@ import type { LibraryIndex, LibraryItem, LibraryItemPatch, LibraryKind, MediaInf
 import { copyUnique, pathExists, readJson, writeJsonAtomic } from './fsUtils'
 import { logger } from './logger'
 import { probeMedia } from './media'
+import { storeLoopVideo } from './videoLoop'
 import { resolveInside, toPortableRelative } from './paths'
 import { newId } from './projects'
 
@@ -20,6 +21,8 @@ const INDEX_FILE = 'index.json'
 export interface LibraryServiceDeps {
   libraryDir: () => string
   ffprobePath: () => Promise<string>
+  /** Videos are baked into seamless loops at import. */
+  ffmpegPath: () => Promise<string>
   trash: (absolutePath: string) => Promise<void>
 }
 
@@ -81,15 +84,25 @@ export class LibraryService {
           if (!LIBRARY_KIND_EXTENSIONS[kind].includes(ext)) {
             throw new Error(`Extensión .${ext} no admitida para este tipo (${LIBRARY_KIND_EXTENSIONS[kind].join(', ')})`)
           }
-          const media = await this.inspect(kind, ffprobe, file)
-          const dest = await copyUnique(file, destDir)
+          let media = await this.inspect(kind, ffprobe, file)
+          let dest: string
+          if (kind === 'video' && media.fps) {
+            const stored = await storeLoopVideo({ ffmpeg: await this.deps.ffmpegPath(), ffprobe }, file, destDir, {
+              fps: media.fps,
+              hasAlpha: media.hasAlpha,
+            })
+            dest = stored.file
+            if (stored.seamlessLoop) media = { ...(await this.inspect(kind, ffprobe, dest)), seamlessLoop: true }
+          } else {
+            dest = await copyUnique(file, destDir)
+          }
           imported.push({
             id: newId(),
             kind,
             name: path.basename(file, path.extname(file)),
             relativePath: toPortableRelative(root, dest),
             originalFileName: path.basename(file),
-            sizeBytes: stat.size,
+            sizeBytes: (await fs.stat(dest)).size,
             category,
             tags: [],
             favorite: false,

@@ -76,7 +76,8 @@ export function registerIpc(services: AppServices): void {
     return project
   })
   handle('projects:open', async ({ id }) => {
-    const project = await projects.get(id)
+    // Opening a project also analyses videos imported before background detection existed.
+    const project = await projects.ensureVideoBackgrounds(id)
     await settings.setLastOpenedProject(id)
     return project
   })
@@ -124,6 +125,28 @@ export function registerIpc(services: AppServices): void {
     shell.showItemInFolder(resolveInside(projects.projectDir(projectId), relativePath))
   })
 
+  handle('assets:importVideos', async ({ projectId, filePaths }, event) => {
+    let files = filePaths
+    if (!files) {
+      const picked = await openFiles(event, {
+        title: 'Importar vídeos',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Vídeos', extensions: ['mp4', 'mov', 'webm', 'mkv', 'm4v'] }],
+      })
+      if (!picked) return { imported: [], failed: [], project: await projects.get(projectId) }
+      files = picked
+    }
+    if (files.some((f) => !path.isAbsolute(f))) throw new Error('Se esperaban rutas absolutas')
+    return projects.addVideos(projectId, files.map((file) => ({ file, source: 'import' as const })))
+  })
+  handle('masks:importPng', async ({ projectId }, event) => {
+    const picked = await openFiles(event, {
+      title: 'Importar máscara PNG',
+      properties: ['openFile'],
+      filters: [{ name: 'PNG', extensions: ['png'] }],
+    })
+    return picked?.[0] ? projects.importMaskPng(projectId, picked[0]) : null
+  })
   handle('assets:exportCopy', async ({ projectId, assetId }, event) => {
     const { asset, file } = await projects.assetFile(projectId, assetId)
     const win = BrowserWindow.fromWebContents(event.sender)
@@ -199,10 +222,23 @@ export function registerIpc(services: AppServices): void {
   })
   handle('library:addToProject', async ({ projectId, itemId }) => {
     const item = await library.getItem(itemId)
+    if (item.kind === 'video') {
+      const res = await projects.addVideos(projectId, [
+        {
+          file: library.itemFile(item),
+          source: 'library',
+          libraryItemId: item.id,
+          displayName: item.name,
+          seamlessLoop: item.media.seamlessLoop === true,
+        },
+      ])
+      return { project: res.project, imported: res.imported.length, failed: res.failed }
+    }
     if (!['image', 'texture'].includes(item.kind)) throw new Error('Este tipo de recurso aún no se puede añadir al proyecto')
-    return projects.addImages(projectId, [
+    const res = await projects.addImages(projectId, [
       { file: library.itemFile(item), source: 'library', libraryItemId: item.id, displayName: item.name },
     ])
+    return { project: res.project, imported: res.imported.length, failed: res.failed }
   })
 
   handle('app:openLogsFolder', async () => {

@@ -197,7 +197,7 @@ describe('upscale workflow', () => {
     const res = await service.deleteAsset(p.id, up.id)
     expect(res.assets).toHaveLength(1)
     expect(res.assets[0]).toMatchObject({ id: orig.id, upscaleStatus: 'pending' })
-    expect(res.assets[0]!.upscaledAssetId).toBeUndefined()
+    expect((res.assets[0] as { upscaledAssetId?: string }).upscaledAssetId).toBeUndefined()
     expect(trashed).toContain(path.join(root, p.id, up.relativePath))
   })
 
@@ -209,5 +209,31 @@ describe('upscale workflow', () => {
     expect(asset).toMatchObject({ source: 'generated', generation, relativePath: 'images/original/gen-1.png' })
     const meta = JSON.parse(await fs.readFile(path.join(root, p.id, 'images/original/gen-1.png.meta.json'), 'utf8'))
     expect(meta).toMatchObject({ prompt: 'cabin', runId: 'thread-1', assetId: asset.id })
+  })
+})
+
+describe('video background analysis', () => {
+  it('analyses videos imported before detection existed when the project is opened', async () => {
+    const clip = path.join(root, 'old-fire.mp4')
+    execFileSync(ffmpeg, [
+      '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=24:d=3',
+      '-vf', 'drawbox=x=120:y=110:w=80:h=40:color=0x1a1a1a:t=fill', '-pix_fmt', 'yuv420p', clip,
+    ])
+    const p = await service.create({ name: 'Legacy', durationSec: 30 })
+    const imported = (await service.addVideos(p.id, [{ file: clip, source: 'import' }])).imported[0]!
+    expect(imported.background).toBe('black')
+    // Simulate a project saved by an older version: no analysis fields, no matte file.
+    const file = path.join(root, p.id, PROJECT_FILE)
+    const doc = JSON.parse(await fs.readFile(file, 'utf8'))
+    await fs.rm(path.join(root, p.id, doc.assets[0].solidMatteRelativePath))
+    delete doc.assets[0].background
+    delete doc.assets[0].solidMatteRelativePath
+    await fs.writeFile(file, JSON.stringify(doc))
+    const opened = await service.ensureVideoBackgrounds(p.id)
+    const video = opened.assets.find((a) => a.kind === 'video')!
+    expect(video).toMatchObject({ background: 'black', solidMatteRelativePath: expect.stringMatching(/-matte\.png$/) })
+    await expect(fs.access(path.join(root, p.id, (video as { solidMatteRelativePath: string }).solidMatteRelativePath))).resolves.toBeUndefined()
+    // Already analysed → untouched on the next open.
+    expect((await service.ensureVideoBackgrounds(p.id)).updatedAt).toBe(opened.updatedAt)
   })
 })

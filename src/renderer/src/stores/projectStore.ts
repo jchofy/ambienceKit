@@ -1,11 +1,20 @@
 import { create } from 'zustand'
 import type { ImportImagesResult } from '@shared/ipc'
+import type { Layer, Mask } from '@shared/schemas/layers'
 import type { Project, ProjectPatch } from '@shared/schemas/project'
 import { call, errorMessage } from '@/lib/api'
 
 const AUTOSAVE_DELAY_MS = 800
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
+
+interface SceneSnapshot {
+  layers: Layer[]
+  masks: Mask[]
+  backgroundAssetId: string | undefined
+}
+const HISTORY_LIMIT = 200
+const COALESCE_MS = 600
 
 interface ProjectState {
   project: Project | null
@@ -24,6 +33,23 @@ interface ProjectState {
   mutate: (fn: (projectId: string) => Promise<Project>) => Promise<Project | null>
   /** Re-reads the project from disk (after main-side changes such as generated images). */
   reload: () => Promise<void>
+  /**
+   * Undoable scene edit (layers, masks, background). Consecutive edits with the same `coalesce` key
+   * within a short window (e.g. dragging a slider) collapse into one history step.
+   */
+  editScene: (fn: (scene: SceneSnapshot) => Partial<SceneSnapshot>, coalesce?: string) => void
+  undo: () => void
+  redo: () => void
+  canUndo: boolean
+  canRedo: boolean
+}
+
+let past: SceneSnapshot[] = []
+let future: SceneSnapshot[] = []
+let lastCoalesce: { key: string; at: number } | null = null
+
+function snapshot(p: Project): SceneSnapshot {
+  return { layers: p.layers, masks: p.masks, backgroundAssetId: p.backgroundAssetId }
 }
 
 let pending: ProjectPatch = {}
@@ -69,9 +95,57 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     saveState: 'saved',
     saveError: null,
 
+    canUndo: false,
+    canRedo: false,
+
+    editScene: (fn, coalesce) => {
+      const project = get().project
+      if (!project) return
+      const before = snapshot(project)
+      const changes = fn(before)
+      const now = Date.now()
+      const merge = coalesce && lastCoalesce && lastCoalesce.key === coalesce && now - lastCoalesce.at < COALESCE_MS
+      if (!merge) {
+        past = [...past.slice(-(HISTORY_LIMIT - 1)), before]
+        future = []
+      }
+      lastCoalesce = coalesce ? { key: coalesce, at: now } : null
+      const patch: ProjectPatch = {}
+      if (changes.layers) patch.layers = changes.layers
+      if (changes.masks) patch.masks = changes.masks
+      if ('backgroundAssetId' in changes) patch.backgroundAssetId = changes.backgroundAssetId ?? null
+      get().patch(patch)
+      set({ canUndo: past.length > 0, canRedo: false })
+    },
+
+    undo: () => {
+      const project = get().project
+      const prev = past.at(-1)
+      if (!project || !prev) return
+      past = past.slice(0, -1)
+      future = [...future, snapshot(project)]
+      lastCoalesce = null
+      get().patch({ layers: prev.layers, masks: prev.masks, backgroundAssetId: prev.backgroundAssetId ?? null })
+      set({ canUndo: past.length > 0, canRedo: true })
+    },
+
+    redo: () => {
+      const project = get().project
+      const next = future.at(-1)
+      if (!project || !next) return
+      future = future.slice(0, -1)
+      past = [...past, snapshot(project)]
+      lastCoalesce = null
+      get().patch({ layers: next.layers, masks: next.masks, backgroundAssetId: next.backgroundAssetId ?? null })
+      set({ canUndo: true, canRedo: future.length > 0 })
+    },
+
     open: async (id) => {
       await get().flush()
-      set({ loading: true, loadError: null })
+      past = []
+      future = []
+      lastCoalesce = null
+      set({ loading: true, loadError: null, canUndo: false, canRedo: false })
       try {
         const project = await call('projects:open', { id })
         set({ project, loading: false, saveState: 'saved', saveError: null })

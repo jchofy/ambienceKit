@@ -33,6 +33,7 @@ const projects = new ProjectService({
 const library = new LibraryService({
   libraryDir: () => dataLayout(settings.get().dataRoot).library,
   ffprobePath: () => requireTool('ffprobe', settings.get().ffprobePath),
+  ffmpegPath: () => requireTool('ffmpeg', settings.get().ffmpegPath),
   trash: (p) => shell.trashItem(p),
 })
 const jobs = new JobManager(
