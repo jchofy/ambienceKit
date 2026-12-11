@@ -1,10 +1,12 @@
-import { CheckCircle2, ChevronDown, ChevronRight, CircleSlash, ListChecks, Loader2, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronRight, CircleSlash, FolderSearch, ListChecks, Loader2, XCircle } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import type { JobState } from '@shared/schemas/jobs'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/misc'
 import { Tooltip } from '@/components/ui/tooltip'
+import { call, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { isActive, useJobsStore } from '@/stores/jobsStore'
 
@@ -52,6 +54,11 @@ function JobRow({ job, now }: { job: JobState; now: number }) {
         </div>
       ) : null}
       {job.error ? <p className="mt-1.5 text-[10px] text-danger">{job.error}</p> : null}
+      {job.resultFiles?.length ? (
+        <Button size="sm" variant="ghost" className="mt-1" onClick={() => void call('jobs:reveal', { id: job.id }).catch((e) => toast.error(errorMessage(e)))}>
+          <FolderSearch /> Mostrar en Finder
+        </Button>
+      ) : null}
       <button
         className="mt-1.5 flex items-center gap-1 text-[10px] text-subtle hover:text-muted"
         onClick={() => setShowLogs((v) => !v)}

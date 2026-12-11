@@ -1,5 +1,7 @@
 import { Application, BlurFilter, Container, ImageSource, Rectangle, RenderTexture, Sprite, Texture } from 'pixi.js'
 import type { Renderer } from 'pixi.js'
+import { computeLoopPlan } from '@shared/engine/loopPlan'
+import type { LoopPlan } from '@shared/engine/loopPlan'
 import { layerSeed } from '@shared/engine/random'
 import { LAYER_TYPES, numParam, strParam } from '@shared/engine/registry'
 import type { Layer, Mask } from '@shared/schemas/layers'
@@ -59,6 +61,8 @@ export class SceneEngine {
   private masks!: MaskRenderer
   private passes = new Map<string, QuadPass>()
   private images = new Map<string, Texture | 'loading' | 'error'>()
+  /** Master loop of the current scene: preview and export both wrap at `plan.seconds`. */
+  private plan: LoopPlan | null = null
   /** Set by renderLayer: the layer carries its own alpha (keyed fire clip) and must composite as normal. */
   private forceNormalBlend = false
   private matteRT: RenderTexture | null = null
@@ -133,6 +137,7 @@ export class SceneEngine {
   setScene(project: Project, resolveUrl: UrlResolver): void {
     this.project = project
     this.resolveUrl = resolveUrl
+    this.plan = computeLoopPlan(project, project.exportSettings.fps)
     // Drop shader passes and media for layers/assets that no longer exist.
     const layerIds = new Set(project.layers.map((l) => `${l.id}:${l.type}`))
     for (const [key, pass] of this.passes) {
@@ -160,6 +165,16 @@ export class SceneEngine {
     this.masks.prune(new Set(project.masks.map((m) => m.id)))
   }
 
+  get loopPlan(): LoopPlan | null {
+    return this.plan
+  }
+
+  /** Clip speed: the layer's rate times the invisible adjustment that closes it on the master loop. */
+  private videoRate(layer: Layer): number {
+    const adjust = this.plan?.videos.find((v) => v.layerId === layer.id)?.rateAdjust ?? 1
+    return numParam(layer, 'playbackRate') * adjust
+  }
+
   /** True while any referenced image/video is still loading. */
   get loading(): boolean {
     return [...this.images.values()].includes('loading') || [...this.videos.values()].some((v) => !v.ready)
@@ -169,9 +184,11 @@ export class SceneEngine {
    * Seeks every video used by visible layers to its exact frame for time t and waits until decoded.
    * Required before `renderAt` in offline rendering; the live preview may skip it.
    */
-  async prepareFrame(t: number): Promise<void> {
+  async prepareFrame(t: number, loop = 0): Promise<void> {
     const project = this.project
     if (!project) return
+    // Same wrap as renderAt, so the seeked clip times are exactly the ones drawn.
+    if (loop > 0) t = ((t % loop) + loop) % loop
     const waits: Promise<void>[] = []
     for (const layer of project.layers) {
       if (!layer.visible || layer.type !== 'video') continue
@@ -212,7 +229,7 @@ export class SceneEngine {
           if (!entry.video.paused) entry.video.pause()
           continue
         }
-        entry.video.playbackRate = numParam(layer, 'playbackRate')
+        entry.video.playbackRate = this.videoRate(layer)
         if (playing && layer.visible) {
           if (entry.video.paused) void entry.video.play().catch(() => undefined)
           if (Math.abs(entry.video.currentTime - part.time) > 0.25) entry.video.currentTime = part.time
@@ -595,7 +612,7 @@ void main() {
     // Baked seamless loops already wrap cleanly: another dissolve would only double the flames.
     const fade = asset.seamlessLoop ? 0 : Math.min(numParam(layer, 'loopFade'), d / 3)
     const period = d - fade
-    const local = (t + numParam(layer, 'offset')) * numParam(layer, 'playbackRate')
+    const local = (t + numParam(layer, 'offset')) * this.videoRate(layer)
     const x = ((local % period) + period) % period
     if (fade <= 0.01 || x >= fade) return [{ slot: 0, time: x, weight: 1 }]
     const w = x / fade

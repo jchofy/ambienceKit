@@ -1,5 +1,6 @@
 import type { LayerType } from '@shared/schemas/layers'
 import { animate } from './animate'
+import { candle } from './candle'
 import { colorAdjust } from './colorAdjust'
 import { fire } from './fire'
 import { glassRain } from './glassRain'
@@ -16,6 +17,7 @@ export const EFFECTS: Partial<Record<LayerType, EffectDef>> = {
   snow,
   glassRain,
   fire,
+  candle,
   smoke,
   light,
   lightning,

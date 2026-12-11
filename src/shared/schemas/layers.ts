@@ -21,6 +21,7 @@ export const layerTypeSchema = z.enum([
   'snow',
   'glassRain',
   'fire',
+  'candle',
   'smoke',
   'light',
   'lightning',

@@ -11,7 +11,7 @@ export interface JobLogLine {
 
 export interface JobState {
   id: string
-  kind: 'image-generation'
+  kind: 'image-generation' | 'render'
   title: string
   projectId: string
   status: JobStatus
@@ -26,6 +26,8 @@ export interface JobState {
   logs: JobLogLine[]
   /** Ids of project assets produced by the job. */
   resultAssetIds: string[]
+  /** Absolute paths of files produced by the job (render outputs), revealed via `jobs:reveal`. */
+  resultFiles?: string[]
 }
 
 export const MAX_JOB_LOG_LINES = 300

@@ -72,6 +72,11 @@ export const ipcInputSchemas = {
   'jobs:list': z.void(),
   'jobs:cancel': z.object({ id: idSchema }),
   'jobs:clearFinished': z.void(),
+  /** Shows a job's output file in Finder (paths stay in main). */
+  'jobs:reveal': z.object({ id: idSchema }),
+
+  /** Renders the master loop and, if `targetSec` is longer, extends it by stream copy. */
+  'render:start': z.object({ projectId: idSchema, targetSec: z.number().min(0).max(24 * 3600) }),
 
   'library:get': z.void(),
   'library:import': z.object({
@@ -152,6 +157,9 @@ export interface IpcOutputs {
   'jobs:list': JobState[]
   'jobs:cancel': void
   'jobs:clearFinished': void
+  'jobs:reveal': void
+
+  'render:start': JobState
 
   'library:get': LibraryIndex
   'library:import': { imported: LibraryItem[]; failed: Array<{ file: string; error: string }> }

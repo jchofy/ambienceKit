@@ -7,6 +7,9 @@ import type { ImageGenerationService } from '../services/imageGeneration'
 import type { JobManager } from '../services/jobs'
 import type { LibraryService } from '../services/library'
 import { probeImage, UHD } from '../services/media'
+import type { EncoderInfo } from '@shared/schemas/settings'
+import { renderProject } from '../services/render'
+import type { FrameSource } from '../services/render'
 import { handle } from './handle'
 import { checkCodex, checkMediaTool, listEncoders, runDiagnostics, testEncoders } from '../services/dependencies'
 import { logger } from '../services/logger'
@@ -25,6 +28,8 @@ export interface AppServices {
   onDataRootChanged: () => Promise<void>
   /** Resolves the pending close once the renderer has flushed its saves. */
   onFlushDone: () => void
+  /** Hidden engine window used by offline renders. */
+  frameSource: () => FrameSource
 }
 
 export async function requireTool(name: 'ffmpeg' | 'ffprobe', configured: string): Promise<string> {
@@ -189,6 +194,32 @@ export function registerIpc(services: AppServices): void {
   handle('jobs:list', () => jobs.list())
   handle('jobs:cancel', ({ id }) => jobs.cancel(id))
   handle('jobs:clearFinished', () => jobs.clearFinished())
+  handle('jobs:reveal', ({ id }) => {
+    const file = jobs.get(id)?.resultFiles?.at(-1)
+    if (!file) throw new Error('Este trabajo no ha producido ningún archivo')
+    shell.showItemInFolder(file)
+  })
+
+  let encoderCache: Promise<EncoderInfo[]> | null = null
+  handle('render:start', async ({ projectId, targetSec }) => {
+    const project = await projects.get(projectId)
+    if (!project.layers.length && !project.backgroundAssetId) throw new Error('La escena está vacía')
+    return jobs.enqueue({ kind: 'render', title: `Render · ${project.name}`, projectId }, async (ctx) => {
+      const ffmpegPath = () => requireTool('ffmpeg', settings.get().ffmpegPath)
+      // Encoders are proven with a real encode once per session (hardware can be listed but missing).
+      encoderCache ??= ffmpegPath().then(async (f) => testEncoders(f, await listEncoders(f)))
+      const working = (await encoderCache).filter((e) => e.usable === true)
+      // Re-read at start: the queue may have waited while the user kept editing.
+      const current = await projects.get(projectId)
+      await renderProject(current, { targetSec }, {
+        ffmpegPath,
+        ffprobePath: () => requireTool('ffprobe', settings.get().ffprobePath),
+        workingEncoders: async () => working,
+        frameSource: services.frameSource,
+        outputDir: (p) => settings.get().exportDir || path.join(projects.projectDir(p.id), 'renders'),
+      }, ctx)
+    })
+  })
 
   handle('library:get', () => library.get())
   handle('library:import', async ({ kind, category, filePaths }, event) => {

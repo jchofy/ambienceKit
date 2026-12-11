@@ -36,4 +36,11 @@ describe('effect-ready prompts', () => {
       if (/fireplace|hearth/.test(p.params.objects)) expect(p.params.fireplace).toBe('empty')
     }
   })
+  it('prepares candles for animated flames by default (glow kept, no flame, no wick)', () => {
+    const on = buildScenePrompt(scenePromptParamsSchema.parse({ theme: 'cabin', objects: 'candles' }))
+    expect(on).toMatch(/NO flame and NO visible wick/)
+    expect(on).toMatch(/candlelight they cast on nearby surfaces/)
+    const off = buildScenePrompt(scenePromptParamsSchema.parse({ theme: 'cabin', candlesReadyForFlames: false }))
+    expect(off).not.toMatch(/NO visible wick/)
+  })
 })

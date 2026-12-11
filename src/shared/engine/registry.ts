@@ -151,6 +151,25 @@ export const LAYER_TYPES: Record<LayerType, LayerTypeDef> = {
       n('glow', 'Resplandor', 0, 1, 0.01, 0.45),
     ],
   },
+  candle: {
+    type: 'candle',
+    label: 'Llama de vela',
+    family: 'generator',
+    positioned: true,
+    defaultBlend: 'screen',
+    defaultTransform: { x: 0.5, y: 0.5, width: 0.03, height: 0.1, rotation: 0 },
+    description:
+      'Llama de vela procedural, sin mecha, que se mece y parpadea sin pararse y repite exacta en el bucle. Coloca la base de la llama sobre la vela; para varias velas, duplica la capa.',
+    params: [
+      n('intensity', 'Intensidad', 0, 1.5, 0.01, 1),
+      n('speed', 'Velocidad', 0.2, 3, 0.05, 1),
+      n('sway', 'Balanceo', 0, 1, 0.01, 0.45, { hint: 'Cuánto se mece la llama, como con una corriente suave' }),
+      n('flicker', 'Parpadeo', 0, 1, 0.01, 0.4, { hint: 'Variación de altura y brillo' }),
+      n('width', 'Anchura', 0.5, 2, 0.01, 1),
+      n('blueBase', 'Base azul', 0, 1, 0.01, 0.5),
+      n('glow', 'Resplandor', 0, 1, 0.01, 0.5),
+    ],
+  },
   smoke: {
     type: 'smoke',
     label: 'Humo / vapor',
@@ -312,6 +331,7 @@ export const LAYER_TYPE_ORDER: LayerType[] = [
   'glassRain',
   'snow',
   'fire',
+  'candle',
   'smoke',
   'light',
   'lightning',

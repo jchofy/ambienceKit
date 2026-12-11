@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, Check, Clapperboard, ImagePlus, Loader2, Settings, Sparkles } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, Clapperboard, Film, ImagePlus, Loader2, Settings, Sparkles } from 'lucide-react'
 import { Tabs } from 'radix-ui'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { useEffect, useState } from 'react'
@@ -14,6 +14,7 @@ import { AssetPanel } from './AssetPanel'
 import { GenerateDialog } from '@/features/generate/GenerateDialog'
 import type { GenerateSeed } from '@/features/generate/GenerateDialog'
 import { JobsButton } from '@/features/generate/JobsButton'
+import { ExportDialog } from '@/features/export/ExportDialog'
 import { LibraryPanel } from '@/features/library/LibraryPanel'
 import { onJobUpdate } from '@/stores/jobsStore'
 import { duplicateLayer } from '@shared/engine/layers'
@@ -76,6 +77,7 @@ export function EditorView() {
     useTransportStore.setState({ time: 0, playing: false })
   }, [project?.id])
   const [generate, setGenerate] = useState<{ open: boolean; seed?: GenerateSeed }>({ open: false })
+  const [exportOpen, setExportOpen] = useState(false)
 
   // When a generation for this project finishes, pick up the new images and select the first one.
   useEffect(
@@ -163,6 +165,11 @@ export function EditorView() {
         <SaveIndicator state={saveState} error={saveError} />
         <div className="flex-1" />
         <JobsButton />
+        <Tooltip content="Renderizar el vídeo final">
+          <Button variant="ghost" size="sm" onClick={() => setExportOpen(true)} data-testid="export-open">
+            <Film /> Exportar
+          </Button>
+        </Tooltip>
         <Tooltip content="Generar escenario con IA" shortcut="⌘G">
           <Button variant="ghost" size="sm" onClick={() => setGenerate({ open: true })}>
             <Sparkles /> Generar
@@ -232,6 +239,7 @@ export function EditorView() {
           <TimelinePanel />
         </Panel>
       </Group>
+      {exportOpen ? <ExportDialog project={project} open onOpenChange={setExportOpen} /> : null}
       <GenerateDialog
         open={generate.open}
         seed={generate.seed}

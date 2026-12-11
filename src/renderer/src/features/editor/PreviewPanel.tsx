@@ -1,4 +1,5 @@
 import {
+  Repeat,
   Brush,
   Circle,
   Eraser,
@@ -16,12 +17,14 @@ import {
   SkipBack,
   Square,
 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, WheelEvent } from 'react'
 import { toast } from 'sonner'
+import { computeLoopPlan, formatLoopLength } from '@shared/engine/loopPlan'
 import { projectMediaUrl } from '@shared/ipc'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/input'
+import { loopSummary } from '@/features/export/ExportDialog'
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { Tooltip } from '@/components/ui/tooltip'
 import { SceneEngine } from '@/engine/SceneEngine'
@@ -112,7 +115,8 @@ function MaskToolbar() {
 function TransportBar({ fps }: { fps: number | null }) {
   const project = useProjectStore((s) => s.project)
   const { time, playing, toggle, setTime, previewScale, setPreviewScale } = useTransportStore()
-  if (!project) return null
+  const plan = useMemo(() => (project ? computeLoopPlan(project, project.exportSettings.fps) : null), [project])
+  if (!project || !plan) return null
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-t border-border bg-panel-2 px-2">
       <Tooltip content="Ir al inicio" shortcut="Inicio">
@@ -126,12 +130,17 @@ function TransportBar({ fps }: { fps: number | null }) {
         </Button>
       </Tooltip>
       <span className="w-[120px] font-mono text-[11px] tabular-nums text-fg" data-testid="transport-time">
-        {formatTime(time)} <span className="text-subtle">/ {formatTime(project.durationSec)}</span>
+        {formatTime(time)} <span className="text-subtle">/ {formatTime(plan.seconds)}</span>
       </span>
+      <Tooltip content={`Bucle maestro que se exporta y se repite sin corte: ${loopSummary(plan)}`}>
+        <span className="flex items-center gap-1 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent" data-testid="loop-badge">
+          <Repeat className="size-3" /> Bucle {formatLoopLength(plan.seconds)}
+        </span>
+      </Tooltip>
       <input
         type="range"
         min={0}
-        max={project.durationSec}
+        max={plan.seconds}
         step={1 / project.fps}
         value={time}
         onChange={(e) => setTime(Number(e.target.value))}
@@ -213,7 +222,7 @@ export function PreviewPanel() {
     if (!engine || !p) return
     const t = useTransportStore.getState().time
     engine.syncVideosForPreview(t, useTransportStore.getState().playing)
-    engine.renderAt(t, { loop: p.durationSec, debugMaskId: useEditorStore.getState().editingMaskId })
+    engine.renderAt(t, { loop: engine.loopPlan?.seconds ?? p.durationSec, debugMaskId: useEditorStore.getState().editingMaskId })
   }, [])
 
   // Scene, size and resolution updates.
@@ -252,7 +261,9 @@ export function PreviewPanel() {
       last = now
       const store = useTransportStore.getState()
       let t = store.time + dt
-      if (t >= p.durationSec) t -= p.durationSec
+      // Play the master loop (what the export repeats), so its seam can be watched in the preview.
+      const loop = engineRef.current?.loopPlan?.seconds ?? p.durationSec
+      if (t >= loop) t -= loop
       store.setTime(t)
       renderNow()
       frames++
@@ -310,7 +321,7 @@ export function PreviewPanel() {
     home: () => useTransportStore.getState().setTime(0),
     arrowright: () => {
       const p = useProjectStore.getState().project
-      if (p) useTransportStore.getState().setTime(Math.min(p.durationSec, useTransportStore.getState().time + 1 / p.fps))
+      if (p) useTransportStore.getState().setTime(Math.min(engineRef.current?.loopPlan?.seconds ?? p.durationSec, useTransportStore.getState().time + 1 / p.fps))
     },
     arrowleft: () => {
       const p = useProjectStore.getState().project

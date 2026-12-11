@@ -14,6 +14,7 @@ export interface JobContext {
   log: (text: string, level?: JobLogLine['level']) => void
   stage: (stage: string, progress?: number | null) => void
   setResult: (assetIds: string[]) => void
+  setFiles: (files: string[]) => void
 }
 
 type Runner = (ctx: JobContext) => Promise<void>
@@ -121,6 +122,10 @@ export class JobManager {
       },
       setResult: (ids) => {
         state.resultAssetIds = ids
+      },
+      setFiles: (files) => {
+        state.resultFiles = files
+        this.scheduleEmit(state.id)
       },
     }
     try {

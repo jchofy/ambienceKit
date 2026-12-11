@@ -103,6 +103,11 @@ test('los efectos de partículas cierran el bucle exactamente (t=0 ≡ t=duraci�
     const end = await frameHash(10.4, 10)
     expect(end, `${type} debe repetirse con periodo 10 s`).toBe(start)
   }
+  // Candle flame: loop-periodic noise, so it also repeats exactly (and keeps moving within the loop).
+  await load([layer('candle', 'candle', {}, { transform: { x: 0.5, y: 0.5, width: 0.08, height: 0.5, rotation: 0 } })])
+  const start = await frameHash(0.4, 10)
+  expect(await frameHash(10.4, 10), 'candle debe repetirse con periodo 10 s').toBe(start)
+  expect(await frameHash(5.4, 10)).not.toBe(start)
 })
 
 test('una máscara limita el efecto a su zona y no toca el resto', async () => {

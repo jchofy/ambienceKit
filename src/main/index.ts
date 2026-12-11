@@ -5,6 +5,7 @@ import { app, BrowserWindow, shell } from 'electron'
 import { registerIpc, requireTool } from './ipc/register'
 import { setSenderValidator } from './ipc/handle'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
+import { createRenderWindowSource } from './renderWindow'
 import { logger } from './services/logger'
 import { dataLayout, LIBRARY_SUBDIRS } from './services/paths'
 import { CodexImageProvider } from './services/imageProviders/codex'
@@ -143,6 +144,7 @@ app.whenReady().then(async () => {
     imageGen,
     onDataRootChanged: ensureDataLayout,
     onFlushDone: () => flushWaiter?.(),
+    frameSource: createRenderWindowSource,
   })
 
   createWindow()

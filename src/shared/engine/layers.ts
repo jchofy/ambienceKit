@@ -1,5 +1,5 @@
 import type { Layer, LayerType, Mask } from '../schemas/layers'
-import { defaultParams, LAYER_TYPES } from './registry'
+import { defaultParams, LAYER_TYPES, numParam } from './registry'
 
 function uid(): string {
   return crypto.randomUUID()
@@ -32,9 +32,17 @@ export function createLayer(type: LayerType, existing: Layer[], overrides: Parti
   }
 }
 
-/** Copy with a new id and seed, so procedural detail differs from the original. */
+/** Clip time between a video layer and its duplicate: enough that two copies never flicker in unison. */
+export const DUPLICATE_VIDEO_OFFSET = 2.37
+
+/**
+ * Copy with a new id and seed, so procedural detail differs from the original. Video copies also start
+ * at a different clip time; the period, and so the master loop, is unchanged.
+ */
 export function duplicateLayer(layer: Layer, existing: Layer[]): Layer {
-  return { ...structuredClone(layer), id: uid(), seed: randomSeed(), name: uniqueName(`${layer.name} copia`, existing.map((l) => l.name)) }
+  const copy: Layer = { ...structuredClone(layer), id: uid(), seed: randomSeed(), name: uniqueName(`${layer.name} copia`, existing.map((l) => l.name)) }
+  if (layer.type === 'video') copy.params = { ...copy.params, offset: numParam(layer, 'offset') + DUPLICATE_VIDEO_OFFSET }
+  return copy
 }
 
 export function createMask(existing: Mask[], overrides: Partial<Mask> = {}): Mask {

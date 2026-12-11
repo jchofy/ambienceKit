@@ -14,6 +14,8 @@ export const scenePromptParamsSchema = z.object({
   fireplace: z.enum(['none', 'empty', 'burning']).default('none'),
   /** Keep steam/smoke out of the picture so it can be added as an effect without doubling. */
   noBakedSteam: z.boolean().default(true),
+  /** Candles keep their glow but have no flame or wick: animated candle-flame clips go on top. */
+  candlesReadyForFlames: z.boolean().default(true),
   custom: z.string().max(2000).default(''),
 })
 export type ScenePromptParams = z.infer<typeof scenePromptParamsSchema>
@@ -42,6 +44,9 @@ const FIREPLACE_TEXT: Record<ScenePromptParams['fireplace'], string> = {
 
 const NO_STEAM_TEXT =
   'No visible steam, smoke, vapour or mist rising from cups, kettles, candles or anywhere else (these will be animated later).'
+
+const CANDLES_READY_TEXT =
+  'Any candles in the scene are shown with the warm, flickering-looking candlelight they cast on nearby surfaces, as if lit, but with NO flame and NO visible wick: the top of each candle is a clean, slightly melted wax surface, so real candle-flame footage can be composited exactly on top later.'
 
 export const REALISM_LABELS: Record<ScenePromptParams['realism'], string> = {
   photorealistic: 'Fotorrealista',
@@ -88,6 +93,7 @@ export function buildScenePrompt(params: ScenePromptParams): string {
     RELAXING_AESTHETIC,
     FIREPLACE_TEXT[p.fireplace],
     p.noBakedSteam ? NO_STEAM_TEXT : '',
+    p.candlesReadyForFlames ? CANDLES_READY_TEXT : '',
     p.custom && p.custom.trim(),
     `Requirements: ${SCENE_CONSTRAINTS.join('; ')}.`,
   ]

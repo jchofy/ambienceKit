@@ -121,10 +121,16 @@ lazo, pincel, borrador, invertir, feather, importar PNG). Preview con zoom/pan/f
 Mezclador (vol, pan, mute, solo, loop, fades, crossfade, EQ, filtros, compresor, offset, variación), formas de onda,
 medidores reales, generador procedural → WAV, eventos aleatorios deterministas, playlists, timeline multipista con keyframes y marcadores.
 
-### Fase 5 — Render
+### Fase 5 — Render (en curso, 2026-12-10)
 Render offline frame a frame con backpressure, audio export, detección/prueba de encoders, presets, cola, cancelación +
 limpieza, métricas (frame, fps, ETA, tamaño), validación FFprobe, abrir carpeta.
 **Aceptación:** 10 s de prueba y 4K30 HEVC validados por FFprobe.
+Hecho: bucle maestro de duración adaptada a los vídeos (`loopPlan`), render 4K en ventana oculta → FFmpeg con
+contrapresión, validación FFprobe + empalme, alargado sin recodificar, cola/cancelación, diálogo de exportación,
+indicador de bucle. Ver `docs/render.md`. Pendiente: audio (Fase 4).
+Velas (2026-12-11): los prompts de escena con velas piden su luz pero sin llama ni mecha; la llama la pone la capa
+procedural «Llama de vela» (sin mecha, movimiento continuo, repite exacta en el bucle). Los clips de IA se descartaron:
+Veo dibuja la mecha en cuanto la llama se mueve y, sin mecha, la deja casi quieta.
 
 ### Fase 6 — Presets, pulido, docs, empaquetado
 Presets de escenario (Rainy Cabin, Winter Cabin, Cyberpunk Apartment, Space Station, Japanese Garden), resto de

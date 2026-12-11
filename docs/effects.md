@@ -20,7 +20,7 @@ presentar A (o A con overlay rojo de la máscara en edición)
   exportación a 4K da la misma imagen con más detalle.
 - **Bucle**: el motor recibe `loop = duración del proyecto`. Las partículas usan `loopRate()`/`wave()` para que sus
   velocidades y periodos encajen un número entero de veces en el bucle, y el tiempo se envuelve en doble precisión.
-  Lluvia, nieve, lluvia en cristal y relámpagos repiten **exactamente** (test de costura). Fuego, humo y vapor usan
+  Lluvia, nieve, lluvia en cristal, relámpagos y llama de vela repiten **exactamente** (test de costura). Fuego, humo y vapor usan
   ruido fBm no periódico: su costura se suavizará con un fundido en la fase 4.
 - **Modos de mezcla** (compositor propio): normal, suma, trama, multiplicar, superponer, luz suave (W3C), aclarar, oscurecer.
 - **Máscaras**: formas vectoriales normalizadas (rectángulo, elipse, polígono/lazo, trazos de pincel/borrador con
@@ -46,6 +46,7 @@ presentar A (o A con overlay rojo de la máscara en edición)
 | Nieve | generador | cantidad, tamaño, velocidad, viento, balanceo, profundidad, desenfoque (bokeh), opacidad, color |
 | Lluvia en cristal | backdrop | gotas estáticas, gotas deslizantes (movimiento a tirones), velocidad, tamaño, condensación (desenfoque gaussiano real), refracción, estelas |
 | Fuego | generador posicionado | intensidad, altura, velocidad, temperatura visual, variación de llama, anchura, brasas, chispas, resplandor |
+| Llama de vela | generador posicionado | intensidad, velocidad, balanceo, parpadeo, anchura, base azul, resplandor. Sin mecha; ruido temporal periódico (`pnoise`), así que repite exacta en el bucle y nunca se queda quieta |
 | Humo / vapor | generador posicionado | opacidad, velocidad, dirección, dispersión, turbulencia, tamaño, desvanecimiento, color |
 | Luz | generador posicionado | color, intensidad, caída, parpadeo, velocidad; **sincronizable con una capa de fuego** (misma curva de parpadeo) |
 | Relámpagos | generador | intervalo medio, intensidad, duración, probabilidad, color (calendario determinista en `shared/engine/storm.ts`, reutilizable para truenos) |

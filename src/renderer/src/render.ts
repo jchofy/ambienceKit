@@ -40,8 +40,20 @@ window.harness = {
   },
   async renderAt(t, options) {
     if (!engine) throw new Error('init() primero')
-    await engine.prepareFrame(t)
+    await engine.prepareFrame(t, options?.loop)
     engine.renderAt(t, options)
+  },
+  loopPlan() {
+    return engine?.loopPlan ?? null
+  },
+  async frame(index) {
+    if (!engine?.loopPlan) throw new Error('load() primero')
+    const { fps, seconds } = engine.loopPlan
+    const t = index / fps
+    await engine.prepareFrame(t, seconds)
+    engine.renderAt(t, { loop: seconds })
+    const px = engine.readPixels()
+    return new Uint8Array(px.buffer, px.byteOffset, px.byteLength)
   },
   hash() {
     const px = engine!.readPixels()

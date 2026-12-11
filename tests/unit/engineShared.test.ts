@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createLayer, createMask, duplicateLayer } from '../../src/shared/engine/layers'
+import { createLayer, createMask, DUPLICATE_VIDEO_OFFSET, duplicateLayer } from '../../src/shared/engine/layers'
 import { hash01, hashU32, layerSeed, snapPeriod } from '../../src/shared/engine/random'
 import { defaultParams, LAYER_TYPE_ORDER, LAYER_TYPES, numParam } from '../../src/shared/engine/registry'
 import { stormBrightness, stormEvents } from '../../src/shared/engine/storm'
@@ -67,6 +67,13 @@ describe('layer registry and factory', () => {
     expect(c.id).not.toBe(a.id)
     expect(c.seed).not.toBe(a.seed)
     expect(c.params).toEqual(a.params)
+  })
+  it('duplicated video layers start at a different clip time', () => {
+    const v = createLayer('video', [], { params: { ...defaultParams('video'), assetId: 'x', offset: 1 } })
+    const copy = duplicateLayer(v, [v])
+    expect(copy.params.offset).toBeCloseTo(1 + DUPLICATE_VIDEO_OFFSET)
+    expect(copy.params.assetId).toBe('x')
+    expect(layerSchema.parse(copy)).toBeTruthy()
   })
   it('falls back to defaults for missing or invalid params', () => {
     const l = createLayer('fire', [])

@@ -204,6 +204,17 @@ export function GenerateDialog({
                 <input type="checkbox" checked={params.noBakedSteam} onChange={(e) => setParams((p) => ({ ...p, noBakedSteam: e.target.checked }))} />
                 Sin vapor ni humo pintados
               </label>
+              <label
+                className="col-span-2 flex h-7 items-center gap-1.5 text-[11px] text-muted"
+                title="Las velas salen con su luz pero sin llama ni mecha, para poner encima los clips de llama de la Biblioteca"
+              >
+                <input
+                  type="checkbox"
+                  checked={params.candlesReadyForFlames}
+                  onChange={(e) => setParams((p) => ({ ...p, candlesReadyForFlames: e.target.checked }))}
+                />
+                Velas con luz pero sin llama ni mecha (para llama animada)
+              </label>
             </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="gen-custom">Prompt personalizado (se añade al final)</Label>
