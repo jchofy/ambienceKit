@@ -9,6 +9,9 @@ import {
   libraryIndexSchema,
 } from '@shared/schemas/library'
 import type { LibraryIndex, LibraryItem, LibraryItemPatch, LibraryKind, MediaInfo } from '@shared/schemas/library'
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { builtinManifestSchema } from '@shared/schemas/library'
 import { copyUnique, pathExists, readJson, writeJsonAtomic } from './fsUtils'
 import { logger } from './logger'
 import { probeMedia } from './media'
@@ -24,6 +27,8 @@ export interface LibraryServiceDeps {
   /** Videos are baked into seamless loops at import. */
   ffmpegPath: () => Promise<string>
   trash: (absolutePath: string) => Promise<void>
+  /** Folder with `builtin.json` and the resources that ship with the app (absent in tests that skip it). */
+  builtinDir?: () => string
 }
 
 export interface LibraryImportResult {
@@ -46,6 +51,7 @@ function defaultIndex(): LibraryIndex {
     schemaVersion: LIBRARY_SCHEMA_VERSION,
     items: [],
     categories: { sound: [...DEFAULT_SOUND_CATEGORIES], music: [...DEFAULT_MUSIC_CATEGORIES] },
+    dismissedBuiltins: [],
   }
 }
 
@@ -156,10 +162,69 @@ export class LibraryService {
       if (!item) throw new Error('Recurso de biblioteca no encontrado')
       const file = this.itemFile(item)
       if (await pathExists(file)) await this.deps.trash(file)
+      if (item.builtinId && !index.dismissedBuiltins.includes(item.builtinId)) index.dismissedBuiltins.push(item.builtinId)
       const sound = item.media.audioRelativePath ? resolveInside(this.deps.libraryDir(), item.media.audioRelativePath) : null
       if (sound && (await pathExists(sound))) await this.deps.trash(sound)
       index.items = index.items.filter((x) => x.id !== id)
       return { result: undefined, changed: true }
+    })
+  }
+
+  /**
+   * Adds the resources that ship with the app (fires…) to the user's library on start. Idempotent: an item
+   * already there (same builtinId, or the same file by SHA-256 — e.g. the one it was made from) is only
+   * tagged, and resources the user deleted stay deleted. Files are copied, never overwritten.
+   */
+  async seedBuiltins(): Promise<number> {
+    const dir = this.deps.builtinDir?.()
+    const manifestFile = dir ? path.join(dir, 'builtin.json') : null
+    if (!dir || !manifestFile || !(await pathExists(manifestFile))) return 0
+    const manifest = builtinManifestSchema.parse(await readJson(manifestFile))
+    return this.mutate(async (index) => {
+      const root = this.deps.libraryDir()
+      let changed = false
+      let added = 0
+      const hashes = new Map<string, string>() // sha256 → existing item id
+      for (const entry of manifest.items) {
+        if (index.dismissedBuiltins.includes(entry.builtinId) || index.items.some((i) => i.builtinId === entry.builtinId)) continue
+        if (!hashes.size) {
+          for (const it of index.items) {
+            const f = this.itemFile(it)
+            if (await pathExists(f)) hashes.set(await sha256(f), it.id)
+          }
+        }
+        const existing = index.items.find((i) => i.id === hashes.get(entry.sha256))
+        if (existing) {
+          existing.builtinId = entry.builtinId
+          changed = true
+          continue
+        }
+        const src = resolveInside(dir, entry.relativePath)
+        const destDir = path.join(root, LIBRARY_KIND_DIRS[entry.kind])
+        const dest = await copyUnique(src, destDir)
+        const sound = entry.media.audioRelativePath ? await copyUnique(resolveInside(dir, entry.media.audioRelativePath), destDir) : undefined
+        index.items.push({
+          id: newId(),
+          kind: entry.kind,
+          name: entry.name,
+          relativePath: toPortableRelative(root, dest),
+          originalFileName: path.basename(src),
+          sizeBytes: (await fs.stat(dest)).size,
+          category: entry.category,
+          tags: entry.tags,
+          favorite: false,
+          synthetic: false,
+          media: { ...entry.media, ...(sound ? { audioRelativePath: toPortableRelative(root, sound) } : {}) },
+          license: entry.license,
+          importedAt: new Date().toISOString(),
+          builtinId: entry.builtinId,
+        })
+        if (entry.category) this.ensureCategory(index, entry.kind, entry.category)
+        changed = true
+        added++
+      }
+      if (added) logger.info('library', `${added} recurso(s) incluidos con la app añadidos a la biblioteca`)
+      return { result: added, changed }
     })
   }
 
@@ -230,4 +295,14 @@ export class LibraryService {
     this.queue = run.catch(() => undefined)
     return run
   }
+}
+
+function sha256(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const h = createHash('sha256')
+    createReadStream(file)
+      .on('data', (c) => h.update(c))
+      .on('error', reject)
+      .on('end', () => resolve(h.digest('hex')))
+  })
 }

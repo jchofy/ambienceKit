@@ -108,6 +108,8 @@ export const libraryItemSchema = z.object({
   /** Marks procedurally synthesised audio so it is never presented as a real recording. */
   synthetic: z.boolean().default(false),
   media: mediaInfoSchema.default({}),
+  /** Set for resources that ship with the app (`resources/library/builtin.json`). */
+  builtinId: z.string().max(100).optional(),
   license: licenseSchema.default({
     license: '',
     author: '',
@@ -125,7 +127,28 @@ export const libraryIndexSchema = z.object({
   items: z.array(libraryItemSchema),
   /** User-defined categories per kind, in display order. */
   categories: z.partialRecord(libraryKindSchema, z.array(z.string().min(1).max(100))).default({}),
+  /** Built-in resources the user deleted: they are not added back on the next start. */
+  dismissedBuiltins: z.array(z.string().max(100)).default([]),
 })
+
+/** Manifest of the resources that ship with the app; paths are relative to the manifest's folder. */
+export const builtinManifestSchema = z.object({
+  items: z.array(
+    z.object({
+      builtinId: z.string().min(1).max(100),
+      kind: libraryKindSchema,
+      name: z.string().min(1).max(200),
+      category: z.string().max(100).default(''),
+      tags: z.array(z.string()).default([]),
+      relativePath: relativePathSchema,
+      /** SHA-256 of the file: recognises a copy the user already has (no duplicate). */
+      sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      media: mediaInfoSchema,
+      license: licenseSchema,
+    }),
+  ),
+})
+export type BuiltinManifest = z.infer<typeof builtinManifestSchema>
 export type LibraryIndex = z.infer<typeof libraryIndexSchema>
 
 export const libraryItemPatchSchema = z

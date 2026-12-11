@@ -36,6 +36,8 @@ const library = new LibraryService({
   ffprobePath: () => requireTool('ffprobe', settings.get().ffprobePath),
   ffmpegPath: () => requireTool('ffmpeg', settings.get().ffmpegPath),
   trash: (p) => shell.trashItem(p),
+  // Packaged: electron-builder copies resources/library next to the app; dev: the repo folder.
+  builtinDir: () => (app.isPackaged ? path.join(process.resourcesPath, 'library') : path.join(app.getAppPath(), 'resources/library')),
 })
 const jobs = new JobManager(
   () => settings.get().maxConcurrentJobs,
@@ -142,12 +144,17 @@ app.whenReady().then(async () => {
     library,
     jobs,
     imageGen,
-    onDataRootChanged: ensureDataLayout,
+    onDataRootChanged: async () => {
+      await ensureDataLayout()
+      await library.seedBuiltins().catch((e: Error) => logger.warn('library', 'No se pudieron añadir los recursos incluidos', e.message))
+    },
     onFlushDone: () => flushWaiter?.(),
     frameSource: createRenderWindowSource,
   })
 
   createWindow()
+  // Built-in resources (fires…) join the library in the background; the window does not wait for the copy.
+  void library.seedBuiltins().catch((e: Error) => logger.warn('library', 'No se pudieron añadir los recursos incluidos', e.message))
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       allowClose = false

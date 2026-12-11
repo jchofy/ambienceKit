@@ -64,3 +64,11 @@ Los ajustes de la app (rutas, último proyecto abierto) se guardan en `settings.
 | ⌘+ / ⌘− | Visor: zoom |
 | F | Visor a pantalla completa |
 | Alt + arrastrar, botón central | Desplazar el visor |
+
+## Recursos incluidos
+
+`resources/library/` trae los clips de fuego generados para la app (bucles sin corte sobre fondo negro, con su
+sonido en `*-sonido.flac` cuando el original lo tenía) y `builtin.json` con sus metadatos y huella SHA-256.
+Al arrancar, la app los añade a la Biblioteca del usuario si no los tiene (los reconoce por la huella, así que no
+duplica copias previas) y no vuelve a añadir los que el usuario borre. Para incluir uno nuevo: copiar los archivos
+y añadir su entrada al manifiesto (el test `resources/library del repositorio` comprueba archivos y huellas).

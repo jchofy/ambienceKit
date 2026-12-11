@@ -115,3 +115,74 @@ describe('LibraryService', () => {
     await fs.access(path.join(root, updated.license.licenseFile!))
   })
 })
+
+describe('recursos incluidos con la app', () => {
+  it('se añaden una vez, reconocen la copia que ya tienes y no vuelven si los borras', async () => {
+    const { createHash } = await import('node:crypto')
+    const builtin = path.join(tmp, `builtin-${Date.now()}`)
+    await fs.mkdir(path.join(builtin, 'videos'), { recursive: true })
+    await fs.copyFile(files.longMp4, path.join(builtin, 'videos', 'fuego.mp4'))
+    await fs.copyFile(files.wav, path.join(builtin, 'videos', 'fuego-sonido.flac'))
+    const sha = createHash('sha256').update(await fs.readFile(files.longMp4)).digest('hex')
+    const license = { license: 'Generado con IA', author: '', source: 'Veo', url: '', commercialUse: 'unknown', notes: '' }
+    await fs.writeFile(
+      path.join(builtin, 'builtin.json'),
+      JSON.stringify({
+        items: [
+          { builtinId: 'fuego-a', kind: 'video', name: 'Fuego A', category: 'Fuego', relativePath: 'videos/fuego.mp4', sha256: sha, license,
+            media: { width: 320, height: 180, fps: 24, durationSec: 6, seamlessLoop: true, audioRelativePath: 'videos/fuego-sonido.flac' } },
+        ],
+      }),
+    )
+    const withBuiltins = new LibraryService({
+      libraryDir: () => root, ffprobePath: async () => ffprobe, ffmpegPath: async () => ffmpeg, trash: (p) => fs.rm(p), builtinDir: () => builtin,
+    })
+    expect(await withBuiltins.seedBuiltins()).toBe(1)
+    expect(await withBuiltins.seedBuiltins()).toBe(0) // idempotent
+    const index = await withBuiltins.get()
+    const item = index.items.find((i) => i.builtinId === 'fuego-a')!
+    expect(item).toMatchObject({ name: 'Fuego A', category: 'Fuego', kind: 'video' })
+    expect(withBuiltins.itemAudioFile(item)).toBeTruthy()
+    expect(index.categories.video).toContain('Fuego')
+
+    // Deleted by the user → stays deleted.
+    await withBuiltins.delete(item.id)
+    expect(await withBuiltins.seedBuiltins()).toBe(0)
+    expect((await withBuiltins.get()).items).toHaveLength(0)
+
+    // A library that already has the same file (imported before) is only tagged, never duplicated.
+    const root2 = await fs.mkdtemp(path.join(tmp, 'root2-'))
+    const other = new LibraryService({
+      libraryDir: () => root2, ffprobePath: async () => ffprobe, ffmpegPath: async () => ffmpeg, trash: (p) => fs.rm(p), builtinDir: () => builtin,
+    })
+    await fs.mkdir(path.join(root2, 'videos'))
+    await fs.copyFile(files.longMp4, path.join(root2, 'videos', 'mi-fuego.mp4'))
+    await fs.writeFile(
+      path.join(root2, 'index.json'),
+      JSON.stringify({
+        schemaVersion: 1, categories: {},
+        items: [{ id: 'mine', kind: 'video', name: 'Mi fuego', relativePath: 'videos/mi-fuego.mp4', originalFileName: 'x.mp4', sizeBytes: 1, importedAt: '', license }],
+      }),
+    )
+    expect(await other.seedBuiltins()).toBe(0)
+    const idx2 = await other.get()
+    expect(idx2.items).toHaveLength(1)
+    expect(idx2.items[0]!.builtinId).toBe('fuego-a')
+  })
+})
+
+describe('resources/library del repositorio', () => {
+  it('el manifiesto es válido y cada archivo existe con su huella', async () => {
+    const { createHash } = await import('node:crypto')
+    const { builtinManifestSchema } = await import('../../src/shared/schemas/library')
+    const dir = path.resolve('resources/library')
+    const manifest = builtinManifestSchema.parse(JSON.parse(await fs.readFile(path.join(dir, 'builtin.json'), 'utf8')))
+    expect(manifest.items.length).toBeGreaterThan(0)
+    expect(new Set(manifest.items.map((i) => i.builtinId)).size).toBe(manifest.items.length)
+    for (const item of manifest.items) {
+      const sha = createHash('sha256').update(await fs.readFile(path.join(dir, item.relativePath))).digest('hex')
+      expect(sha, item.name).toBe(item.sha256)
+      if (item.media.audioRelativePath) await fs.access(path.join(dir, item.media.audioRelativePath))
+    }
+  })
+})

@@ -1,0 +1,226 @@
+{
+  "items": [
+    {
+      "builtinId": "fuego-de-chimenea-bucle-fondo-negro",
+      "kind": "video",
+      "name": "Fuego de chimenea (bucle, fondo negro)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "chimenea",
+        "bucle",
+        "fondo negro"
+      ],
+      "relativePath": "videos/fuego-chimenea-bucle.mp4",
+      "sha256": "53998f837ea88c3dcccaaa9d4d3f33162aa32cfa4821cb724c0bb4c2e69a820c",
+      "media": {
+        "width": 1920,
+        "height": 1080,
+        "durationSec": 6.083333,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true,
+        "audioRelativePath": "videos/fuego-chimenea-bucle-sonido.flac"
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Veo vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Clip generado (tarea e422bd6f). Fondo negro: usar en modo Trama. Primer y último fotograma iguales (bucle); usar fundido de bucle ~1,5 s. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    },
+    {
+      "builtinId": "fuego-de-chimenea-v3-bucle-perfecto",
+      "kind": "video",
+      "name": "Fuego de chimenea v3 (bucle perfecto)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "chimenea",
+        "bucle",
+        "fondo negro"
+      ],
+      "relativePath": "videos/fuego-chimenea-v3-bucle.mp4",
+      "sha256": "12a446f6c9f105a4749a45b9873edd1f636e72ef55a84ea158558a32c4df660a",
+      "media": {
+        "width": 1440,
+        "height": 1440,
+        "durationSec": 8.333333,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Hailuo H3 2K vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Clip generado (tarea ce2c4332), horneado en bucle perfecto. Fondo negro: usar en modo Trama y recortar la zona del fuego. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    },
+    {
+      "builtinId": "fuego-grande-veo",
+      "kind": "video",
+      "name": "Fuego grande (Veo)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "bucle",
+        "fondo negro",
+        "veo"
+      ],
+      "relativePath": "videos/fuego-grande-veo.mp4",
+      "sha256": "9361ccb6e00bafad3ad132c243054ac032b0c2b92e247668726d48844cd540f6",
+      "media": {
+        "width": 1920,
+        "height": 1080,
+        "durationSec": 6.083333,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true,
+        "audioRelativePath": "videos/fuego-grande-veo-sonido.flac"
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Veo vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Tarea b775aa12. Fondo negro: la app lo compone sola sobre cualquier fondo. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    },
+    {
+      "builtinId": "fuego-de-abedul-veo",
+      "kind": "video",
+      "name": "Fuego de abedul (Veo)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "bucle",
+        "fondo negro",
+        "veo"
+      ],
+      "relativePath": "videos/fuego-de-abedul-veo.mp4",
+      "sha256": "d5b86d8b6839297745b4e9473794dcbe3add1e2ca31ecc429229931ab5bdb98f",
+      "media": {
+        "width": 1920,
+        "height": 1080,
+        "durationSec": 6.083333,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true,
+        "audioRelativePath": "videos/fuego-de-abedul-veo-sonido.flac"
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Veo vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Tarea 723c51f4. Fondo negro: la app lo compone sola sobre cualquier fondo. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    },
+    {
+      "builtinId": "fuego-intenso-tipo-estufa-veo",
+      "kind": "video",
+      "name": "Fuego intenso tipo estufa (Veo)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "bucle",
+        "fondo negro",
+        "veo"
+      ],
+      "relativePath": "videos/fuego-intenso-tipo-estufa-veo.mp4",
+      "sha256": "5194acd84b95059d68f87d504e28bbafd278acc5bffdd4f453a2a1af00b24653",
+      "media": {
+        "width": 1920,
+        "height": 1080,
+        "durationSec": 6.083333,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true,
+        "audioRelativePath": "videos/fuego-intenso-tipo-estufa-veo-sonido.flac"
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Veo vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Tarea b4a0da7c. Fondo negro: la app lo compone sola sobre cualquier fondo. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    },
+    {
+      "builtinId": "fuego-tranquilo-con-brasas-veo",
+      "kind": "video",
+      "name": "Fuego tranquilo con brasas (Veo)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "bucle",
+        "fondo negro",
+        "veo"
+      ],
+      "relativePath": "videos/fuego-tranquilo-con-brasas-veo.mp4",
+      "sha256": "1ec7f5ed9d178882764f869fe4be435be52da52c48a9871cd8a29b7966f34872",
+      "media": {
+        "width": 1920,
+        "height": 1080,
+        "durationSec": 6.083333,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true,
+        "audioRelativePath": "videos/fuego-tranquilo-con-brasas-veo-sonido.flac"
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Veo vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Tarea 0220b5ae. Fondo negro: la app lo compone sola sobre cualquier fondo. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    },
+    {
+      "builtinId": "fuego-intenso-tipo-estufa-hailuo-2k",
+      "kind": "video",
+      "name": "Fuego intenso tipo estufa (Hailuo 2K)",
+      "category": "Fuego",
+      "tags": [
+        "fuego",
+        "bucle",
+        "fondo negro",
+        "hailuo h3 2k"
+      ],
+      "relativePath": "videos/fuego-intenso-tipo-estufa-hailuo-2k.mp4",
+      "sha256": "a6cdef3eb78db523d2d66e45ff193e0227de67ed741d5ba1a43ca67e2fad6d4b",
+      "media": {
+        "width": 2560,
+        "height": 1440,
+        "durationSec": 8.375,
+        "fps": 24,
+        "codec": "h264",
+        "hasAlpha": false,
+        "seamlessLoop": true
+      },
+      "license": {
+        "license": "Generado con IA",
+        "author": "Generado para jchofy",
+        "source": "Hailuo H3 2K vía Lumenon (frames-to-video); fotograma inicial con Codex image_gen",
+        "url": "https://lumenon.ai/video-image-ai",
+        "commercialUse": "unknown",
+        "notes": "Tarea ecb8faa5. Fondo negro: la app lo compone sola sobre cualquier fondo. Verificar en lumenon.ai los términos de uso comercial."
+      }
+    }
+  ]
+}

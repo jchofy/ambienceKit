@@ -16,6 +16,9 @@ data/
 *.flac
 *.aac
 *.m4a
+# …except the resources that ship with the app (resources/library/builtin.json)
+!resources/library/**/*.mp4
+!resources/library/**/*.flac
 
 # Secrets (API keys) never go into git
 .env
