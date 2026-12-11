@@ -190,6 +190,7 @@ export function registerIpc(services: AppServices): void {
 
   handle('imageGen:providers', () => imageGen.listProviders())
   handle('imageGen:start', (input) => imageGen.start(input))
+  handle('imageGen:litVersion', (input) => imageGen.startLitVersion(input))
 
   handle('jobs:list', () => jobs.list())
   handle('jobs:cancel', ({ id }) => jobs.cancel(id))

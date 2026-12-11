@@ -49,6 +49,7 @@ presentar A (o A con overlay rojo de la máscara en edición)
 | Llama de vela | generador posicionado | intensidad, velocidad, balanceo, parpadeo, anchura, base azul, resplandor. Sin mecha; ruido temporal periódico (`pnoise`), así que repite exacta en el bucle y nunca se queda quieta |
 | Humo / vapor | generador posicionado | opacidad, velocidad, dirección, dispersión, turbulencia, tamaño, desvanecimiento, color |
 | Luz | generador posicionado | color, intensidad, caída, parpadeo, velocidad; **sincronizable con una capa de fuego** (misma curva de parpadeo) |
+| Luz de chimenea (IA) | backdrop | versión encendida (se crea sola: al añadir la capa se pide confirmación y un trabajo de Codex edita el fondo con la chimenea encendida; al terminar se asigna a la capa), clip a seguir, intensidad, parpadeo, suavidad, difusión. Las imágenes encendidas (`litOf`) solo aparecen en este selector |
 | Relámpagos | generador | intervalo medio, intensidad, duración, probabilidad, color (calendario determinista en `shared/engine/storm.ts`, reutilizable para truenos) |
 | Ajuste de color | backdrop | exposición, contraste, saturación, temperatura, matiz, viñeta, grano determinista por fotograma |
 

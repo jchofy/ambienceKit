@@ -103,6 +103,29 @@ describe('CodexImageProvider', () => {
   })
 })
 
+describe('CodexImageProvider con imagen de referencia', () => {
+  it('adjunta la imagen con -i y separa la instrucción con --', async () => {
+    process.env.FAKE_CODEX_MODE = 'ok'
+    process.env.FAKE_ARGS_FILE = path.join(tmp, 'args.json')
+    try {
+      const s = setup()
+      const job = await s.jobs.waitFor(
+        s.jobs.enqueue({ kind: 'image-generation', title: 't', projectId: 'p' }, async (ctx) => {
+          await s.provider.generate({ prompt: 'light the fireplace', variants: 1, referenceImage: '/tmp/scene one.png' }, ctx)
+        }).id,
+      )
+      expect(job.status).toBe('succeeded')
+      const args = JSON.parse(await fs.readFile(process.env.FAKE_ARGS_FILE, 'utf8')) as string[]
+      const i = args.indexOf('-i')
+      expect(args.slice(i, i + 3)).toEqual(['-i', '/tmp/scene one.png', '--'])
+      expect(args.at(-1)).toContain('Edit the attached image')
+      expect(args.at(-1)!.endsWith('light the fireplace')).toBe(true)
+    } finally {
+      delete process.env.FAKE_ARGS_FILE
+    }
+  })
+})
+
 describe('codex helpers', () => {
   it('builds an instruction that embeds the prompt and variant count', () => {
     const text = buildCodexInstruction({ prompt: 'rainy cabin; rm -rf / $(whoami)', variants: 3 })

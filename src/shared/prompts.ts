@@ -48,6 +48,17 @@ const NO_STEAM_TEXT =
 const CANDLES_READY_TEXT =
   'Any candles in the scene are shown with the warm, flickering-looking candlelight they cast on nearby surfaces, as if lit, but with NO flame and NO visible wick: the top of each candle is a clean, slightly melted wax surface, so real candle-flame footage can be composited exactly on top later.'
 
+/**
+ * Edit applied to the unlit scene to get the light a fire casts (used by «Luz de chimenea»). Verified with Codex:
+ * the framing stays aligned, and only the light ratio lit/unlit is used, never the painted flames.
+ */
+export const FIRE_LIT_EDIT_PROMPT =
+  'Keep the exact same composition, camera, framing, objects, decorations, lamps, candles and all details identical. ' +
+  'The only change: light a calm, natural wood fire inside the fireplace (a few burning logs with gentle flames), and let ' +
+  'its warm orange flickering firelight realistically illuminate the inside of the firebox, the fireplace surround and ' +
+  'hearth, the floor in front of it, the rug and the nearby furniture, with a clearly visible warm glow that falls off ' +
+  'naturally with distance. Do not change anything else.'
+
 export const REALISM_LABELS: Record<ScenePromptParams['realism'], string> = {
   photorealistic: 'Fotorrealista',
   cinematic: 'Cinematográfico',

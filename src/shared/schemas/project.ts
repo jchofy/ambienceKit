@@ -48,6 +48,8 @@ export const imageAssetSchema = z.object({
   generation: generationInfoSchema.optional(),
   /** Present for images copied from the global library. */
   libraryItemId: idSchema.optional(),
+  /** For a fire-lit version (made for a «Luz de chimenea» layer): id of the unlit image it was made from. */
+  litOf: idSchema.optional(),
 })
 export type ImageAsset = z.infer<typeof imageAssetSchema>
 

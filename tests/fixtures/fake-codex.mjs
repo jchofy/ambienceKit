@@ -15,6 +15,7 @@ if (args[0] === 'features') {
   process.exit(0)
 }
 if (args[0] !== 'exec') process.exit(2)
+if (process.env.FAKE_ARGS_FILE) fs.writeFileSync(process.env.FAKE_ARGS_FILE, JSON.stringify(args))
 const n = Number(/exactly (\d+)/.exec(args.at(-1) ?? '')?.[1] ?? 1)
 const thread = `thread-${process.pid}`
 const emit = (e) => process.stdout.write(`${JSON.stringify(e)}\n`)

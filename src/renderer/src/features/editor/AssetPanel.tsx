@@ -39,6 +39,7 @@ export function useFileDrop(onFiles: (paths: string[]) => void) {
 }
 
 export function upscaleBadge(asset: ImageAsset) {
+  if (asset.litOf) return <Badge tone="accent">Luz de chimenea</Badge>
   if (asset.source === 'upscaled') return <Badge tone="accent">4K</Badge>
   if (asset.upscaleStatus === 'done') return <Badge tone="success">4K listo</Badge>
   return <Badge tone="warning">Escalado pendiente</Badge>

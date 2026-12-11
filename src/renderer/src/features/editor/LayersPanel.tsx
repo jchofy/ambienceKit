@@ -29,6 +29,7 @@ import { call, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { fireLightParams, FireLightDialog, startLitVersion } from './fireLight'
 import { LAYER_ICONS } from './layerIcons'
 
 function InlineName({ value, onCommit, onCancel }: { value: string; onCommit: (v: string) => void; onCancel: () => void }) {
@@ -56,9 +57,9 @@ function InlineName({ value, onCommit, onCancel }: { value: string; onCommit: (v
 export function useAddLayer() {
   const editScene = useProjectStore((s) => s.editScene)
   const select = useEditorStore((s) => s.select)
-  return (type: LayerType, overrides: Partial<Layer> = {}) => {
+  return (type: LayerType, overrides: Partial<Layer> = {}): Layer | undefined => {
     const project = useProjectStore.getState().project
-    if (!project) return
+    if (!project) return undefined
     const layer = createLayer(type, project.layers, overrides)
     const sel = useEditorStore.getState().selection
     const idx = sel?.type === 'layer' ? project.layers.findIndex((l) => l.id === sel.id) : -1
@@ -68,6 +69,7 @@ export function useAddLayer() {
       return { layers }
     })
     select({ type: 'layer', id: layer.id })
+    return layer
   }
 }
 
@@ -79,7 +81,23 @@ export function LayersPanel() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; above: boolean } | null>(null)
+  const [fireLightOpen, setFireLightOpen] = useState(false)
   if (!project) return null
+
+  // «Luz de chimenea» needs a fire-lit version of the background: reuse one, or ask before creating it.
+  const addFireLight = (confirmed: boolean) => {
+    const params = fireLightParams(project)
+    if (!project.backgroundAssetId) {
+      toast.error('Pon primero una imagen de fondo')
+      return
+    }
+    if (!params.litAssetId && !confirmed) {
+      setFireLightOpen(true)
+      return
+    }
+    const layer = addLayer('fireLight', { params })
+    if (layer && !params.litAssetId) void startLitVersion(project.id, layer.id)
+  }
 
   const layersTopFirst = [...project.layers].reverse()
   const updateLayer = (id: string, fn: (l: Layer) => Layer, coalesce?: string) =>
@@ -130,7 +148,7 @@ export function LayersPanel() {
     'separator' as const,
     ...LAYER_TYPE_ORDER.filter((t) => t !== 'animate').map((type) => {
       const Icon = LAYER_ICONS[type]
-      return { label: LAYER_TYPES[type].label, icon: <Icon />, onSelect: () => addLayer(type) }
+      return { label: LAYER_TYPES[type].label, icon: <Icon />, onSelect: () => (type === 'fireLight' ? addFireLight(false) : addLayer(type)) }
     }),
   ]
 
@@ -357,6 +375,7 @@ export function LayersPanel() {
           )
         })}
       </ul>
+      <FireLightDialog open={fireLightOpen} onOpenChange={setFireLightOpen} onConfirm={() => addFireLight(true)} />
     </div>
   )
 }

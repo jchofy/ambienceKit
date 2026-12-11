@@ -69,6 +69,9 @@ export const ipcInputSchemas = {
     variants: z.number().int().min(1).max(4),
   }),
 
+  /** Codex edit of the background with the fireplace lit, assigned to a «Luz de chimenea» layer when done. */
+  'imageGen:litVersion': z.object({ projectId: idSchema, layerId: idSchema }),
+
   'jobs:list': z.void(),
   'jobs:cancel': z.object({ id: idSchema }),
   'jobs:clearFinished': z.void(),
@@ -153,6 +156,7 @@ export interface IpcOutputs {
 
   'imageGen:providers': ImageProviderInfo[]
   'imageGen:start': JobState
+  'imageGen:litVersion': JobState
 
   'jobs:list': JobState[]
   'jobs:cancel': void

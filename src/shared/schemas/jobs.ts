@@ -28,6 +28,8 @@ export interface JobState {
   resultAssetIds: string[]
   /** Absolute paths of files produced by the job (render outputs), revealed via `jobs:reveal`. */
   resultFiles?: string[]
+  /** On success, the renderer sets this layer param to the first result asset. */
+  assignTo?: { layerId: string; param: string }
 }
 
 export const MAX_JOB_LOG_LINES = 300

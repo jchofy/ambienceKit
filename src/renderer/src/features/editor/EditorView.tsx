@@ -85,7 +85,18 @@ export function EditorView() {
       onJobUpdate((job, previous) => {
         const current = useProjectStore.getState().project
         if (!current || job.projectId !== current.id || previous?.status === job.status) return
-        if (job.status === 'succeeded') {
+        if (job.kind === 'render') return
+        if (job.status === 'succeeded' && job.assignTo) {
+          // A lit version for «Luz de chimenea»: plug it into its layer (undoable, like any edit).
+          const { layerId, param } = job.assignTo
+          const assetId = job.resultAssetIds[0]
+          void reload().then(() => {
+            if (!assetId || !useProjectStore.getState().project?.layers.some((l) => l.id === layerId)) return
+            editScene((s) => ({ layers: s.layers.map((l) => (l.id === layerId ? { ...l, params: { ...l.params, [param]: assetId } } : l)) }))
+            setSelection({ type: 'layer', id: layerId })
+            toast.success('Versión encendida lista: la luz de chimenea ya está aplicada')
+          })
+        } else if (job.status === 'succeeded') {
           void reload().then(() => {
             const first = job.resultAssetIds[0]
             if (first) setSelection({ type: 'asset', id: first })
@@ -96,7 +107,7 @@ export function EditorView() {
           toast.error(`Generación fallida: ${job.error ?? 'error desconocido'}`)
         }
       }),
-    [reload, setSelection],
+    [reload, setSelection, editScene],
   )
 
   const goDashboard = async () => {

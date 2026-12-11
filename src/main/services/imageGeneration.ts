@@ -1,3 +1,4 @@
+import { FIRE_LIT_EDIT_PROMPT } from '@shared/prompts'
 import type { ScenePromptParams } from '@shared/prompts'
 import type { JobState } from '@shared/schemas/jobs'
 import type { ImageProviderInfo } from '@shared/ipc'
@@ -70,6 +71,56 @@ export class ImageGenerationService {
       if (added.imported.length === 0) throw new Error('No se pudo guardar ninguna imagen en el proyecto')
       ctx.setResult(added.imported.map((a) => a.id))
       ctx.log(`${added.imported.length} imagen(es) guardadas en images/original`)
+    })
+  }
+
+  /**
+   * Edits the project background into a fire-lit version for a «Luz de chimenea» layer. The renderer assigns
+   * the result to that layer when the job succeeds (`assignTo`).
+   */
+  async startLitVersion(req: { projectId: string; layerId: string }): Promise<JobState> {
+    const provider = this.providers.get('codex') ?? [...this.providers.values()][0]
+    if (!provider) throw new Error('No hay ningún proveedor de imágenes')
+    const project = await this.projects.get(req.projectId)
+    if (!project.layers.some((l) => l.id === req.layerId && l.type === 'fireLight')) throw new Error('La capa de luz de chimenea no existe')
+    const background = project.assets.find((a) => a.id === project.backgroundAssetId)
+    if (background?.kind !== 'image') throw new Error('El proyecto no tiene imagen de fondo')
+    const { file } = await this.projects.assetFile(req.projectId, background.id)
+    const init = {
+      kind: 'image-generation' as const,
+      title: 'Crear la versión encendida de la chimenea',
+      projectId: req.projectId,
+      assignTo: { layerId: req.layerId, param: 'litAssetId' },
+    }
+    return this.jobs.enqueue(init, async (ctx) => {
+      ctx.stage('Comprobando proveedor', null)
+      const availability = await provider.checkAvailability()
+      if (!availability.available) throw new Error(availability.reason ?? 'Proveedor no disponible')
+      ctx.log(`Editando el fondo «${background.name}»`)
+      const result = await provider.generate({ prompt: FIRE_LIT_EDIT_PROMPT, variants: 1, referenceImage: file }, ctx)
+      const image = result.images[0]
+      if (!image) throw new Error('No se generó la imagen encendida')
+      ctx.stage('Copiando al proyecto', 0.98)
+      const generatedAt = new Date()
+      const added = await this.projects.addImages(req.projectId, [
+        {
+          file: image.path,
+          source: 'generated',
+          fileName: `encendida-${timestampSlug(generatedAt)}.${image.format === 'jpeg' ? 'jpg' : image.format}`,
+          displayName: `Chimenea encendida · ${background.name}`,
+          litOf: background.id,
+          generation: {
+            provider: provider.id,
+            prompt: FIRE_LIT_EDIT_PROMPT,
+            ...(result.runId ? { runId: result.runId } : {}),
+            generatedAt: generatedAt.toISOString(),
+          },
+        },
+      ])
+      const asset = added.imported[0]
+      if (!asset) throw new Error(`No se pudo guardar la imagen: ${added.failed[0]?.error ?? 'error desconocido'}`)
+      ctx.setResult([asset.id])
+      ctx.log(`Versión encendida guardada: ${asset.relativePath}`)
     })
   }
 }

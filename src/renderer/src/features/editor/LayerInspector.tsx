@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input, NativeSelect } from '@/components/ui/input'
 import { useEditorStore } from '@/stores/editorStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { FireLightStatus } from './fireLight'
 import { InspectorSection } from './InspectorParts'
 import { NumberSlider, ParamControl, ParamRow } from './ParamControls'
 
@@ -105,6 +106,7 @@ export function LayerInspector({ layer }: { layer: Layer }) {
       ) : null}
 
       <InspectorSection title="Parámetros">
+        {layer.type === 'fireLight' ? <FireLightStatus project={project} layer={layer} /> : null}
         {def.params.map((p) => (
           <ParamRow key={p.key} label={p.label} hint={p.hint} htmlFor={`param-${layer.id}-${p.key}`}>
             <ParamControl

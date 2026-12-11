@@ -4,6 +4,8 @@ export interface ImageGenerationRequest {
   prompt: string
   /** Number of distinct variants to produce (1..4). */
   variants: number
+  /** Absolute path of an image to edit instead of generating from scratch (sent to the provider as-is). */
+  referenceImage?: string
 }
 
 export interface GeneratedImageFile {

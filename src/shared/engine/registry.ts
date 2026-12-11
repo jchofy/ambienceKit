@@ -6,7 +6,16 @@ export type ParamDef =
   | { key: string; label: string; kind: 'color'; default: string; hint?: string }
   | { key: string; label: string; kind: 'bool'; default: boolean; hint?: string }
   | { key: string; label: string; kind: 'select'; options: Array<{ value: string; label: string }>; default: string; hint?: string }
-  | { key: string; label: string; kind: 'asset'; assetKind: 'image' | 'video'; default: string; hint?: string }
+  | {
+      key: string
+      label: string
+      kind: 'asset'
+      assetKind: 'image' | 'video'
+      default: string
+      hint?: string
+      /** Only fire-lit versions (`litOf`); other asset params never list them. */
+      litOnly?: boolean
+    }
   | { key: string; label: string; kind: 'layerRef'; layerTypes: LayerType[]; default: string; hint?: string }
 
 export interface LayerTypeDef {
@@ -271,7 +280,15 @@ export const LAYER_TYPES: Record<LayerType, LayerTypeDef> = {
     description:
       'Aplica sobre la escena apagada la luz que el fuego proyecta en la versión encendida generada por IA, y la hace parpadear al ritmo del clip de fuego.',
     params: [
-      { key: 'litAssetId', label: 'Imagen encendida', kind: 'asset', assetKind: 'image', default: '' },
+      {
+        key: 'litAssetId',
+        label: 'Imagen encendida',
+        kind: 'asset',
+        assetKind: 'image',
+        default: '',
+        litOnly: true,
+        hint: 'Versión del fondo con la chimenea encendida; se crea sola al añadir la capa',
+      },
       { key: 'syncWith', label: 'Seguir el clip', kind: 'layerRef', layerTypes: ['video'], default: '', hint: 'Capa de vídeo de fuego cuyo brillo marca el parpadeo' },
       n('intensity', 'Intensidad', 0, 1.5, 0.01, 1),
       n('flicker', 'Parpadeo', 0, 1.5, 0.01, 0.7),

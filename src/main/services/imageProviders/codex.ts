@@ -31,6 +31,17 @@ export interface CodexProviderDeps {
 
 /** Builds the instruction sent to Codex. The scene prompt is data inside it, passed as one argv element. */
 export function buildCodexInstruction(request: ImageGenerationRequest): string {
+  if (request.referenceImage) {
+    return [
+      'Edit the attached image with your built-in image generation tool, producing exactly 1 image.',
+      'Keep the same wide 16:9 framing, composition and size as the attached image.',
+      'Do not write code, do not create or edit files, do not use any CLI or API fallback, and do not ask questions.',
+      'When finished, reply only with the absolute path of the edited image.',
+      '',
+      'EDIT:',
+      request.prompt,
+    ].join('\n')
+  }
   const n = request.variants
   return [
     `Generate exactly ${n} separate image${n > 1 ? 's' : ''} with your built-in image generation tool${
@@ -144,6 +155,9 @@ export class CodexImageProvider implements ImageProvider {
       'read-only',
       '--cd',
       workDir,
+      ...(request.referenceImage ? ['-i', request.referenceImage] : []),
+      // `-i` takes several files: `--` keeps the instruction from being read as one of them.
+      '--',
       buildCodexInstruction(request),
     ]
 

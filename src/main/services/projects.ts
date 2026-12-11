@@ -34,6 +34,8 @@ export interface ImageIngestEntry {
   displayName?: string
   generation?: GenerationInfo
   libraryItemId?: string
+  /** Fire-lit version of this image (only used as light reference, never upscaled). */
+  litOf?: string
 }
 
 function isUhdOrLarger(size: { width: number; height: number }): boolean {
@@ -198,6 +200,7 @@ export class ProjectService {
             upscaleStatus: isUhdOrLarger(info) ? 'done' : 'pending',
             ...(entry.generation ? { generation: entry.generation } : {}),
             ...(entry.libraryItemId ? { libraryItemId: entry.libraryItemId } : {}),
+            ...(entry.litOf ? { litOf: entry.litOf, upscaleStatus: 'none' as const } : {}),
           }
           if (entry.generation) {
             await writeJsonAtomic(`${dest}.meta.json`, { assetId: asset.id, width: info.width, height: info.height, ...entry.generation })

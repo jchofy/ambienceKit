@@ -47,7 +47,7 @@ export class JobManager {
     return this.jobs.get(id)?.state
   }
 
-  enqueue(init: Pick<JobState, 'kind' | 'title' | 'projectId'>, runner: Runner): JobState {
+  enqueue(init: Pick<JobState, 'kind' | 'title' | 'projectId' | 'assignTo'>, runner: Runner): JobState {
     const state: JobState = {
       ...init,
       id: randomUUID(),
