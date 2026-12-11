@@ -110,7 +110,9 @@ export function ParamControl({
         </NativeSelect>
       )
     case 'asset': {
-      const assets = project.assets.filter((a) => a.kind === def.assetKind && (a.kind === 'image' && a.litOf ? def.litOnly : !def.litOnly))
+      const assets = project.assets.filter(
+        (a): a is Exclude<typeof a, { kind: 'audio' }> => a.kind === def.assetKind && (a.kind === 'image' && a.litOf ? !!def.litOnly : !def.litOnly),
+      )
       return (
         <NativeSelect id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)}>
           <option value="">— Elegir —</option>

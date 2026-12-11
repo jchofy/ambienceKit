@@ -117,7 +117,10 @@ fuego (+ clip de vídeo alternativo), vapor/humo, iluminación dinámica; editor
 lazo, pincel, borrador, invertir, feather, importar PNG). Preview con zoom/pan/fullscreen/resolución.
 **Aceptación:** `renderAt(t)` produce píxeles idénticos para el mismo t y seed (test); escena Rainy Cabin compuesta.
 
-### Fase 4 — Audio + timeline
+### Fase 4 — Audio + timeline (4a hecha, 2026-12-11)
+**4a hecho:** sonidos ambiente en bucle sin corte, truenos sincronizados con los relámpagos, mezclador con vista previa
+(Web Audio) y medidores, audio en el render (bucle sin corte en tramas AAC exactas, vídeo largo con sonido continuo).
+Ver `docs/audio.md`. **4b pendiente:** música/playlists, más eventos aleatorios, timeline con keyframes.
 Mezclador (vol, pan, mute, solo, loop, fades, crossfade, EQ, filtros, compresor, offset, variación), formas de onda,
 medidores reales, generador procedural → WAV, eventos aleatorios deterministas, playlists, timeline multipista con keyframes y marcadores.
 

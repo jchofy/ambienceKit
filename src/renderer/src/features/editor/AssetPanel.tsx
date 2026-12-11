@@ -11,6 +11,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { call, errorMessage } from '@/lib/api'
 import { formatDuration } from '@/lib/utils'
 import { cn } from '@/lib/utils'
+import { audioAssets, importSounds, Waveform } from '@/features/audio/MixerPanel'
 import { useProjectStore } from '@/stores/projectStore'
 import { useImportImages } from './useImportImages'
 
@@ -51,14 +52,18 @@ export function AssetPanel({ selectedAssetId, onSelect }: { selectedAssetId: str
   const importImages = useImportImages()
   const drop = useFileDrop((paths) => {
     const isVideo = (p: string) => /\.(mp4|mov|webm|mkv|m4v)$/i.test(p)
+    const isAudio = (p: string) => /\.(wav|flac|mp3|ogg|m4a|aac|aiff?)$/i.test(p)
     const vids = paths.filter(isVideo)
-    const imgs = paths.filter((p) => !isVideo(p))
+    const sounds = paths.filter(isAudio)
+    const imgs = paths.filter((p) => !isVideo(p) && !isAudio(p))
     if (imgs.length) void importImages(imgs)
     if (vids.length) void importVideos(vids)
+    if (sounds.length) void importSounds(sounds)
   })
   if (!project) return null
   const images = project.assets.filter((a): a is ImageAsset => a.kind === 'image')
   const videos = project.assets.filter((a): a is VideoAsset => a.kind === 'video')
+  const sounds = audioAssets(project)
   const importVideos = async (filePaths?: string[]) => {
     try {
       const store = useProjectStore.getState()
@@ -187,6 +192,50 @@ export function AssetPanel({ selectedAssetId, onSelect }: { selectedAssetId: str
                       <p className="font-mono text-[10px] text-subtle">
                         {v.width}×{v.height} · {Math.round(v.fps)} fps · {formatDuration(v.durationSec)}
                         {v.seamlessLoop ? ' · bucle perfecto' : ''}
+                      </p>
+                    </div>
+                  </li>
+                </ContextMenu>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {sounds.length ? (
+          <>
+            <p className="mt-3 mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-subtle">Sonidos ({sounds.length})</p>
+            <ul className="flex flex-col gap-1" data-testid="sound-list">
+              {sounds.map((a) => (
+                <ContextMenu
+                  key={a.id}
+                  items={[
+                    {
+                      label: 'Mostrar en Finder',
+                      icon: <FolderSearch />,
+                      onSelect: () => void call('assets:reveal', { projectId: project.id, relativePath: a.relativePath }),
+                    },
+                    {
+                      label: 'Eliminar del proyecto',
+                      icon: <Trash2 />,
+                      danger: true,
+                      onSelect: () =>
+                        void useProjectStore
+                          .getState()
+                          .mutate((projectId) => call('assets:delete', { projectId, assetId: a.id }))
+                          .catch((e) => toast.error(errorMessage(e))),
+                    },
+                  ]}
+                >
+                  <li className="flex cursor-default gap-2 rounded-md p-1.5 hover:bg-hover">
+                    <div className="h-8 w-20 shrink-0">
+                      <Waveform peaks={a.peaks} bars={60} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[11px] font-medium" title={a.name}>
+                        {a.name}
+                      </p>
+                      <p className="font-mono text-[10px] text-subtle">
+                        {formatDuration(a.durationSec)} · {a.channels === 1 ? 'mono' : 'estéreo'} · {Math.round(a.sampleRate / 1000)} kHz
+                        {a.loopRelativePath ? ' · bucle perfecto' : ''}
                       </p>
                     </div>
                   </li>

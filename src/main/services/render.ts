@@ -5,11 +5,14 @@ import { formatLoopLength, INVISIBLE_ADJUST } from '@shared/engine/loopPlan'
 import type { LoopPlan } from '@shared/engine/loopPlan'
 import type { Project } from '@shared/schemas/project'
 import type { EncoderInfo } from '@shared/schemas/settings'
+import { audioAsset, clipSounds } from '@shared/engine/audioPlan'
+import { aacLoopSeconds, hasAudio, mixArgs, renderThunderLoops, runMix } from './audioMix'
 import { uniquePath } from './fsUtils'
 import { JobCancelledError } from './jobs'
 import type { JobContext } from './jobs'
 import { logger } from './logger'
 import { probeMedia } from './media'
+import { resolveInside } from './paths'
 import { runProcess } from './process'
 
 /** Draws master-loop frames; in the app it is a hidden window running `render.html`. */
@@ -46,6 +49,26 @@ export interface RenderDeps {
   workingEncoders: () => Promise<EncoderInfo[]>
   frameSource: () => FrameSource
   outputDir: (project: Project) => string
+  /** Folder that project-relative asset paths (sounds) resolve against. */
+  projectDir: (project: Project) => string
+}
+
+/** Puts a video stream and an audio stream side by side without re-encoding either. */
+async function mux(ffmpeg: string, video: string, audio: string, output: string, ctx: JobContext, targetSec?: number): Promise<void> {
+  const res = await runProcess(
+    ffmpeg,
+    [
+      '-hide_banner', '-nostdin', '-loglevel', 'error', '-n',
+      ...(targetSec ? ['-stream_loop', '-1'] : []), '-i', video, '-i', audio,
+      '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy',
+      // Master loop: keep the whole audio (whole AAC frames, see aacLoopSeconds); long video: cut at the target.
+      ...(targetSec ? ['-t', String(targetSec)] : []),
+      '-movflags', '+faststart', output,
+    ],
+    { timeoutMs: 6 * 3600_000, signal: ctx.signal },
+  )
+  if (ctx.signal.aborted) throw new JobCancelledError()
+  if (res.code !== 0) throw new Error(`No se pudo unir el audio al vídeo: ${res.stderr.trim()}`)
 }
 
 /**
@@ -168,9 +191,21 @@ export async function renderProject(project: Project, req: RenderRequest, deps: 
   const source = deps.frameSource()
   let partial: string | null = null
   let encoded: string | null = null
+  /** Intermediate files of this render (video-only loop, audio mixes, thunder loops), always removed. */
+  const temps: string[] = []
+  let withAudio: boolean
+  let clips: ReturnType<typeof clipSounds>
+  let thunderFiles = new Map<string, string>()
+  const assetFile = (assetId: string, loop = false) => {
+    const a = audioAsset(project, assetId)
+    if (!a) throw new Error('Sonido no encontrado')
+    return resolveInside(deps.projectDir(project), loop && a.loopRelativePath ? a.loopRelativePath : a.relativePath)
+  }
   try {
     const plan = await source.open(project, width, height)
     if (plan.fps !== ex.fps) throw new Error('El motor calculó el bucle con otros fps')
+    clips = clipSounds(project, plan)
+    withAudio = hasAudio(project, clips)
     const secs = Math.round(plan.seconds)
     const label = `${Math.floor(secs / 60)}m${String(secs % 60).padStart(2, '0')}s`
     const base = safeName(ex.fileName || project.name)
@@ -279,6 +314,49 @@ export async function renderProject(project: Project, req: RenderRequest, deps: 
     }
     if (frames !== plan.frames) throw new Error(`Salida con ${frames} fotogramas, se esperaban ${plan.frames}`)
     if (info.codec !== ex.codec) throw new Error(`Códec de salida ${info.codec}, se esperaba ${ex.codec}`)
+
+    // Picture-only master loop: what the long version repeats; the audio is muxed on top of it.
+    let videoOnly = partial
+    if (withAudio) {
+      videoOnly = `${loopFile}.video.mp4`
+      temps.push(videoOnly)
+      await fs.rename(partial, videoOnly)
+      partial = null
+      ctx.stage('Mezclando el audio del bucle', 0.93)
+      const thunder = await renderThunderLoops(
+        ffmpeg,
+        project,
+        plan.frames / plan.fps,
+        (id) => assetFile(id),
+        async (name) => {
+          const f = `${loopFile}.${name}`
+          temps.push(f)
+          await fs.rm(f, { force: true })
+          return f
+        },
+        ctx,
+      )
+      thunderFiles = thunder
+      const loopAudio = `${loopFile}.audio.m4a`
+      temps.push(loopAudio)
+      const audioLoop = aacLoopSeconds(plan.frames / plan.fps)
+      const clipFile = (rel: string) => resolveInside(deps.projectDir(project), rel)
+      await runMix(
+        ffmpeg,
+        mixArgs(project, { lengthSec: audioLoop, mode: 'loop', bitrateKbps: ex.audioBitrateKbps, output: loopAudio }, assetFile, thunder, clips, clipFile),
+        loopAudio,
+        ctx,
+      )
+      partial = `${loopFile}.part.mp4`
+      await mux(ffmpeg, videoOnly, loopAudio, partial, ctx)
+      const muxed = await probeMedia(ffprobe, partial)
+      if (muxed.channels !== 2) throw new Error('El bucle no tiene la pista de audio esperada')
+      ctx.log(
+        `Audio del bucle: ${project.audioTracks.length} pista(s)` +
+          (clips.length ? ` + sonido de ${clips.map((c) => `«${c.name}»`).join(', ')}` : '') +
+          `, empalme con fundido cruzado, AAC ${ex.audioBitrateKbps} kbps`,
+      )
+    }
     await fs.rename(partial, loopFile)
     partial = null
 
@@ -294,14 +372,37 @@ export async function renderProject(project: Project, req: RenderRequest, deps: 
       finalFile = await uniquePath(dir, `${base}-${hoursLabel(req.targetSec)}.mp4`)
       partial = `${finalFile}.part.mp4`
       await fs.rm(partial, { force: true })
-      const res = await runProcess(
-        ffmpeg,
-        ['-hide_banner', '-nostdin', '-loglevel', 'error', '-n', '-stream_loop', '-1', '-i', loopFile, '-t', String(req.targetSec), '-c', 'copy', '-movflags', '+faststart', partial],
-        { timeoutMs: 6 * 3600_000, signal: ctx.signal },
-      )
-      if (ctx.signal.aborted) throw new JobCancelledError()
-      if (res.code !== 0) throw new Error(`No se pudo alargar el vídeo: ${res.stderr.trim()}`)
+      if (withAudio) {
+        // The picture repeats; the sound does not: ambient beds run on for the whole length.
+        ctx.stage(`Mezclando ${hoursLabel(req.targetSec)} de audio`, 0.96)
+        const longAudio = `${finalFile}.audio.m4a`
+        temps.push(longAudio)
+        await runMix(
+          ffmpeg,
+          mixArgs(
+            project,
+            { lengthSec: req.targetSec, mode: 'final', bitrateKbps: ex.audioBitrateKbps, output: longAudio },
+            assetFile,
+            thunderFiles,
+            clips,
+            (rel) => resolveInside(deps.projectDir(project), rel),
+          ),
+          longAudio,
+          ctx,
+        )
+        ctx.stage(`Alargando a ${hoursLabel(req.targetSec)} sin recodificar el vídeo`, 0.98)
+        await mux(ffmpeg, videoOnly, longAudio, partial, ctx, req.targetSec)
+      } else {
+        const res = await runProcess(
+          ffmpeg,
+          ['-hide_banner', '-nostdin', '-loglevel', 'error', '-n', '-stream_loop', '-1', '-i', loopFile, '-t', String(req.targetSec), '-c', 'copy', '-movflags', '+faststart', partial],
+          { timeoutMs: 6 * 3600_000, signal: ctx.signal },
+        )
+        if (ctx.signal.aborted) throw new JobCancelledError()
+        if (res.code !== 0) throw new Error(`No se pudo alargar el vídeo: ${res.stderr.trim()}`)
+      }
       const long = await probeMedia(ffprobe, partial)
+      if (withAudio && long.channels !== 2) throw new Error('El vídeo largo no tiene la pista de audio esperada')
       if (!long.durationSec || Math.abs(long.durationSec - req.targetSec) > 1) {
         throw new Error(`El vídeo alargado dura ${long.durationSec?.toFixed(1)} s, se esperaban ${req.targetSec} s`)
       }
@@ -318,5 +419,6 @@ export async function renderProject(project: Project, req: RenderRequest, deps: 
     // Only our own unfinished output is removed; finished files are never touched.
     if (partial) await fs.rm(partial, { force: true })
     if (encoded) await fs.rm(encoded, { force: true })
+    for (const f of temps) await fs.rm(f, { force: true })
   }
 }

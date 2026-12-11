@@ -273,7 +273,7 @@ export function LibraryPanel({ selectedId, onSelect }: { selectedId: string | nu
               <ContextMenu
                 key={item.id}
                 items={[
-                  ...(['image', 'texture', 'video'].includes(item.kind) && project
+                  ...(['image', 'texture', 'video', 'sound', 'music'].includes(item.kind) && project
                     ? [{ label: 'Añadir al proyecto', icon: <ImagePlus />, onSelect: () => void addToProject(item) }]
                     : []),
                   {

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ImportImagesResult } from '@shared/ipc'
 import type { Layer, Mask } from '@shared/schemas/layers'
-import type { Project, ProjectPatch } from '@shared/schemas/project'
+import type { AudioMaster, AudioTrack, Project, ProjectPatch } from '@shared/schemas/project'
 import { call, errorMessage } from '@/lib/api'
 
 const AUTOSAVE_DELAY_MS = 800
@@ -12,6 +12,8 @@ interface SceneSnapshot {
   layers: Layer[]
   masks: Mask[]
   backgroundAssetId: string | undefined
+  audioTracks: AudioTrack[]
+  audioMaster: AudioMaster
 }
 const HISTORY_LIMIT = 200
 const COALESCE_MS = 600
@@ -49,7 +51,11 @@ let future: SceneSnapshot[] = []
 let lastCoalesce: { key: string; at: number } | null = null
 
 function snapshot(p: Project): SceneSnapshot {
-  return { layers: p.layers, masks: p.masks, backgroundAssetId: p.backgroundAssetId }
+  return { layers: p.layers, masks: p.masks, backgroundAssetId: p.backgroundAssetId, audioTracks: p.audioTracks, audioMaster: p.audioMaster }
+}
+
+function restore(s: SceneSnapshot): ProjectPatch {
+  return { layers: s.layers, masks: s.masks, backgroundAssetId: s.backgroundAssetId ?? null, audioTracks: s.audioTracks, audioMaster: s.audioMaster }
 }
 
 let pending: ProjectPatch = {}
@@ -114,6 +120,8 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (changes.layers) patch.layers = changes.layers
       if (changes.masks) patch.masks = changes.masks
       if ('backgroundAssetId' in changes) patch.backgroundAssetId = changes.backgroundAssetId ?? null
+      if (changes.audioTracks) patch.audioTracks = changes.audioTracks
+      if (changes.audioMaster) patch.audioMaster = changes.audioMaster
       get().patch(patch)
       set({ canUndo: past.length > 0, canRedo: false })
     },
@@ -125,7 +133,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       past = past.slice(0, -1)
       future = [...future, snapshot(project)]
       lastCoalesce = null
-      get().patch({ layers: prev.layers, masks: prev.masks, backgroundAssetId: prev.backgroundAssetId ?? null })
+      get().patch({ ...restore(prev) })
       set({ canUndo: past.length > 0, canRedo: true })
     },
 
@@ -136,7 +144,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       future = future.slice(0, -1)
       past = [...past, snapshot(project)]
       lastCoalesce = null
-      get().patch({ layers: next.layers, masks: next.masks, backgroundAssetId: next.backgroundAssetId ?? null })
+      get().patch({ ...restore(next) })
       set({ canUndo: true, canRedo: future.length > 0 })
     },
 

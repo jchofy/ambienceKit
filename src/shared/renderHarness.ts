@@ -21,4 +21,9 @@ export interface RenderHarness {
   videos(): Array<{ path: string; currentTime: number; readyState: number; ready: boolean }>
   /** Average RGB of a normalised rectangle of the last frame. */
   average(x: number, y: number, w: number, h: number): number[]
+  /**
+   * Renders `seconds` of the editor's preview mix (the real AudioEngine) offline from transport time 0
+   * and returns the RMS level of each channel [left, right].
+   */
+  previewAudio(project: unknown, seconds: number): Promise<number[]>
 }

@@ -79,6 +79,8 @@ export const LAYER_TYPES: Record<LayerType, LayerTypeDef> = {
       n('woodDarken', 'Oscurecer madera', 0, 1, 0.01, 0, {
         hint: 'Sólo clips de fuego sobre negro: oscurece los troncos sin tocar las llamas, para igualarlos con la escena',
       }),
+      n('soundVolume', 'Volumen del sonido', -60, 12, 0.5, 0, { unit: 'dB', hint: 'Sonido propio del clip (p. ej. el crepitar del fuego), sincronizado con la imagen' }),
+      { key: 'soundMuted', label: 'Silenciar sonido', kind: 'bool', default: false, hint: 'Quita el sonido propio del clip' },
     ],
   },
   rain: {

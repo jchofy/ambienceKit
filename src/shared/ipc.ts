@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { idSchema, projectPatchSchema, relativePathSchema } from './schemas/project'
-import type { ImageAsset, Project, ProjectSummary, VideoAsset } from './schemas/project'
+import type { AudioAsset, ImageAsset, Project, ProjectSummary, VideoAsset } from './schemas/project'
 import { scenePromptParamsSchema } from './prompts'
 import { libraryItemPatchSchema, libraryKindSchema } from './schemas/library'
 import { settingsPatchSchema } from './schemas/settings'
@@ -43,6 +43,10 @@ export const ipcInputSchemas = {
   }),
   'assets:reveal': z.object({ projectId: idSchema, relativePath: relativePathSchema }),
   'assets:importVideos': z.object({
+    projectId: idSchema,
+    filePaths: z.array(z.string().min(1).max(4096)).max(50).optional(),
+  }),
+  'assets:importAudio': z.object({
     projectId: idSchema,
     filePaths: z.array(z.string().min(1).max(4096)).max(50).optional(),
   }),
@@ -147,6 +151,7 @@ export interface IpcOutputs {
   'assets:importImages': ImportImagesResult
   'assets:reveal': void
   'assets:importVideos': { imported: VideoAsset[]; failed: Array<{ file: string; error: string }>; project: Project }
+  'assets:importAudio': { imported: AudioAsset[]; failed: Array<{ file: string; error: string }>; project: Project }
   'masks:importPng': { relativePath: string; width: number; height: number } | null
   'assets:exportCopy': string | null
   'assets:copyToClipboard': void

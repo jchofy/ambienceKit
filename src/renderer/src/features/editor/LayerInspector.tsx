@@ -107,7 +107,7 @@ export function LayerInspector({ layer }: { layer: Layer }) {
 
       <InspectorSection title="Parámetros">
         {layer.type === 'fireLight' ? <FireLightStatus project={project} layer={layer} /> : null}
-        {def.params.map((p) => (
+        {def.params.filter((p) => !p.key.startsWith('sound') || (videoAsset?.kind === 'video' && !!videoAsset.audioRelativePath)).map((p) => (
           <ParamRow key={p.key} label={p.label} hint={p.hint} htmlFor={`param-${layer.id}-${p.key}`}>
             <ParamControl
               def={p}

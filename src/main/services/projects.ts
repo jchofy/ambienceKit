@@ -3,8 +3,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { projectMediaUrl } from '@shared/ipc'
 import type { ImportImagesResult } from '@shared/ipc'
-import { DEFAULT_EXPORT_SETTINGS, PROJECT_SCHEMA_VERSION, projectSchema } from '@shared/schemas/project'
-import type { Asset, GenerationInfo, ImageAsset, Project, ProjectPatch, ProjectSummary, VideoAsset } from '@shared/schemas/project'
+import { DEFAULT_AUDIO_MASTER, DEFAULT_EXPORT_SETTINGS, PROJECT_SCHEMA_VERSION, projectSchema } from '@shared/schemas/project'
+import type { Asset, AudioAsset, GenerationInfo, ImageAsset, Project, ProjectPatch, ProjectSummary, VideoAsset } from '@shared/schemas/project'
+import { AUDIO_EXT, audioPeaks, storeAudio } from './audio'
 import { copyUnique, pathExists, readJson, uniquePath, writeJsonAtomic } from './fsUtils'
 import { logger } from './logger'
 import { buildSolidMatte, conformTo4k, createThumbnail, hasImageExtension, measureLumaCurve, probeImage, probeMedia, UHD } from './media'
@@ -90,6 +91,7 @@ export class ProjectService {
       layers: [],
       masks: [],
       audioTracks: [],
+      audioMaster: { ...DEFAULT_AUDIO_MASTER },
       exportSettings: { ...DEFAULT_EXPORT_SETTINGS },
       exportStatus: 'never',
     }
@@ -231,6 +233,8 @@ export class ProjectService {
       displayName?: string
       /** The file is already a baked seamless loop (library item): copy it as is. */
       seamlessLoop?: boolean
+      /** Its already-baked sound (library item), copied next to it. */
+      audioFile?: string
     }>,
   ): Promise<{ imported: VideoAsset[]; failed: Array<{ file: string; error: string }>; project: Project }> {
     return this.withLock(id, async () => {
@@ -249,10 +253,15 @@ export class ProjectService {
           }
           const videosDir = path.join(dir, 'videos')
           const stored = entry.seamlessLoop
-            ? { file: await copyUnique(entry.file, videosDir), seamlessLoop: true }
+            ? {
+                file: await copyUnique(entry.file, videosDir),
+                seamlessLoop: true,
+                ...(entry.audioFile ? { audioFile: await copyUnique(entry.audioFile, videosDir) } : {}),
+              }
             : await storeLoopVideo({ ffmpeg: await this.deps.ffmpegPath(), ffprobe }, entry.file, videosDir, {
                 fps: source.fps,
                 hasAlpha: source.hasAlpha,
+                hasAudio: !!source.channels,
               })
           const dest = stored.file
           const info = await probeMedia(ffprobe, dest)
@@ -276,8 +285,58 @@ export class ProjectService {
             hasAlpha: info.hasAlpha ?? false,
             ...(lumaCurve?.length ? { lumaCurve } : {}),
             ...(stored.seamlessLoop ? { seamlessLoop: true } : {}),
+            ...('audioFile' in stored && stored.audioFile ? { audioRelativePath: toPortableRelative(dir, stored.audioFile) } : {}),
             ...(await this.analyseBackground(dir, dest, info)),
             sizeBytes: (await fs.stat(dest)).size,
+            importedAt: new Date().toISOString(),
+            source: entry.source,
+            ...(entry.libraryItemId ? { libraryItemId: entry.libraryItemId } : {}),
+          })
+        } catch (error) {
+          failed.push({ file: path.basename(entry.file), error: (error as Error).message })
+        }
+      }
+      if (imported.length) project = await this.write({ ...project, assets: [...project.assets, ...imported] })
+      return { imported, failed, project }
+    })
+  }
+
+  /**
+   * Copies sounds into audio/ (never overwriting), bakes a seamless-loop copy of long ones and measures
+   * their waveform. Video files are rejected: their sound would need to be extracted first.
+   */
+  async addAudio(
+    id: string,
+    entries: Array<{ file: string; source: AudioAsset['source']; libraryItemId?: string; displayName?: string }>,
+  ): Promise<{ imported: AudioAsset[]; failed: Array<{ file: string; error: string }>; project: Project }> {
+    return this.withLock(id, async () => {
+      let project = await this.read(id)
+      const dir = this.projectDir(id)
+      const ffprobe = await this.deps.ffprobePath()
+      const ffmpeg = await this.deps.ffmpegPath()
+      const imported: AudioAsset[] = []
+      const failed: Array<{ file: string; error: string }> = []
+      for (const entry of entries) {
+        try {
+          if (!AUDIO_EXT.includes(path.extname(entry.file).toLowerCase())) throw new Error('Extensión no soportada (WAV, FLAC, MP3, OGG, M4A, AIFF)')
+          const info = await probeMedia(ffprobe, entry.file)
+          if (info.kind !== 'audio' || !info.durationSec || !info.sampleRate || !info.channels) throw new Error('No es un archivo de audio válido')
+          const stored = await storeAudio(ffmpeg, entry.file, path.join(dir, 'audio'), info.durationSec)
+          const loopInfo = stored.loopFile ? await probeMedia(ffprobe, stored.loopFile) : undefined
+          imported.push({
+            id: newId(),
+            kind: 'audio',
+            name: entry.displayName ?? path.basename(entry.file),
+            relativePath: toPortableRelative(dir, stored.file),
+            ...(stored.loopFile && loopInfo?.durationSec
+              ? { loopRelativePath: toPortableRelative(dir, stored.loopFile), loopDurationSec: loopInfo.durationSec }
+              : {}),
+            durationSec: info.durationSec,
+            sampleRate: info.sampleRate,
+            channels: info.channels,
+            codec: info.codec ?? '',
+            peaks: await audioPeaks(ffmpeg, stored.file, info.durationSec),
+            sizeBytes: (await fs.stat(stored.file)).size,
             importedAt: new Date().toISOString(),
             source: entry.source,
             ...(entry.libraryItemId ? { libraryItemId: entry.libraryItemId } : {}),
@@ -414,6 +473,14 @@ export class ProjectService {
       const file = resolveInside(dir, asset.relativePath)
       if (await pathExists(file)) await this.deps.trash(file)
       if (await pathExists(`${file}.meta.json`)) await this.deps.trash(`${file}.meta.json`)
+      for (const extra of [
+        asset.kind === 'audio' ? asset.loopRelativePath : undefined,
+        asset.kind === 'video' ? asset.solidMatteRelativePath : undefined,
+        asset.kind === 'video' ? asset.audioRelativePath : undefined,
+      ]) {
+        const f = extra ? resolveInside(dir, extra) : null
+        if (f && (await pathExists(f))) await this.deps.trash(f)
+      }
       const assets = project.assets
         .filter((a) => a.id !== assetId)
         .map((a): Asset => {
@@ -428,7 +495,13 @@ export class ProjectService {
           }
           return a
         })
-      let next: Project = { ...project, assets }
+      // Tracks that used the sound go silent instead of pointing at a missing file.
+      const audioTracks = project.audioTracks.map((t) => ({
+        ...t,
+        assetId: t.assetId === assetId ? '' : t.assetId,
+        assetIds: t.assetIds.filter((x) => x !== assetId),
+      }))
+      let next: Project = { ...project, assets, audioTracks }
       const wasBackground = project.backgroundAssetId === assetId
       if (wasBackground) {
         next.backgroundAssetId = undefined

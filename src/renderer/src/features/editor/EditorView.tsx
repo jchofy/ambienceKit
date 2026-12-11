@@ -23,7 +23,7 @@ import { useTransportStore } from '@/stores/transportStore'
 import { InspectorPanel } from './InspectorPanel'
 import { LayersPanel } from './LayersPanel'
 import { PreviewPanel } from './PreviewPanel'
-import { TimelinePanel } from './TimelinePanel'
+import { MixerPanel } from '@/features/audio/MixerPanel'
 import { useImportImages } from './useImportImages'
 
 function SaveIndicator({ state, error }: { state: SaveState; error: string | null }) {
@@ -247,7 +247,7 @@ export function EditorView() {
         </Panel>
         <Separator className={handleH} />
         <Panel defaultSize="28%" minSize={120}>
-          <TimelinePanel />
+          <MixerPanel />
         </Panel>
       </Group>
       {exportOpen ? <ExportDialog project={project} open onOpenChange={setExportOpen} /> : null}

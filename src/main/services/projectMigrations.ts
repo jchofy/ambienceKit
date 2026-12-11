@@ -7,6 +7,8 @@ type Migration = (raw: Record<string, unknown>) => Record<string, unknown>
 const migrations: Record<number, Migration> = {
   // v1 → v2: typed visual layers and masks. v1 never produced layers (the editor had none yet).
   1: (doc) => ({ ...doc, layers: [], masks: [] }),
+  // v2 → v3: typed audio tracks. v2 only had empty placeholders (the editor never created them).
+  2: (doc) => ({ ...doc, audioTracks: [] }),
 }
 
 export class ProjectVersionError extends Error {}

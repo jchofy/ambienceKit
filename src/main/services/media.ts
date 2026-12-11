@@ -218,8 +218,8 @@ export function seamlessLoopPlan(frames: number, fps: number): SeamlessLoopPlan 
 }
 
 /**
- * Writes `output` as a seamless loop of `input` (H.264 high quality, no audio: ambience clips are
- * mixed with their own soundscape). `-n` guarantees an existing file is never overwritten.
+ * Writes `output` as a seamless loop of `input` (H.264 high quality, picture only: the sound is baked
+ * separately by `bakeLoopAudio`). `-n` guarantees an existing file is never overwritten.
  */
 export async function bakeSeamlessLoop(
   ffmpegPath: string,
@@ -241,6 +241,28 @@ export async function bakeSeamlessLoop(
     { timeoutMs: 1_800_000 },
   )
   if (res.code !== 0) throw new Error(`No se pudo crear el bucle perfecto: ${res.stderr.trim()}`)
+}
+
+/**
+ * The clip's sound baked with the same plan as its picture: original seconds [F, E) with the last F seconds
+ * cross-faded (equal power) into the head [0, F), so it lasts exactly as long as the baked video and loops
+ * with it. Stored as FLAC next to the video: AAC inside the MP4 pads its last frame with silence, which
+ * would be a micro-cut every few seconds.
+ */
+export async function bakeLoopAudio(ffmpegPath: string, input: string, output: string, plan: SeamlessLoopPlan, fps: number): Promise<void> {
+  const F = (plan.fadeFrames / fps).toFixed(6)
+  const E = (plan.endFrame / fps).toFixed(6)
+  const filter =
+    `[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit[x][y];` +
+    `[x]atrim=start=${F}:end=${E},asetpts=PTS-STARTPTS[a];` +
+    `[y]atrim=start=0:end=${F},asetpts=PTS-STARTPTS[b];` +
+    `[a][b]acrossfade=d=${F}:c1=qsin:c2=qsin[out]`
+  const res = await runProcess(
+    ffmpegPath,
+    ['-hide_banner', '-nostdin', '-loglevel', 'error', '-n', '-i', input, '-filter_complex', filter, '-map', '[out]', '-c:a', 'flac', output],
+    { timeoutMs: 600_000 },
+  )
+  if (res.code !== 0) throw new Error(`No se pudo preparar el sonido del clip: ${res.stderr.trim()}`)
 }
 
 export interface SolidMatteResult {

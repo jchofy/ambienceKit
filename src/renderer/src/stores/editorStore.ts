@@ -5,6 +5,7 @@ export type Selection =
   | { type: 'library'; id: string }
   | { type: 'layer'; id: string }
   | { type: 'mask'; id: string }
+  | { type: 'audioTrack'; id: string }
   | { type: 'background' }
   | null
 

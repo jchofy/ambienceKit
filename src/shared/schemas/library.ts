@@ -89,6 +89,8 @@ export const mediaInfoSchema = z.object({
   hasAlpha: z.boolean().optional(),
   /** Videos: the stored file was baked into a seamless loop at import. */
   seamlessLoop: z.boolean().optional(),
+  /** Videos: the clip's sound baked into the same loop (FLAC next to the video, relative to the library). */
+  audioRelativePath: relativePathSchema.optional(),
 })
 export type MediaInfo = z.infer<typeof mediaInfoSchema>
 

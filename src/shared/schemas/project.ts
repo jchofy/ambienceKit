@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { layerSchema, maskSchema } from './layers'
 import { idSchema, relativePathSchema } from './project-base'
 
-export const PROJECT_SCHEMA_VERSION = 2
+export const PROJECT_SCHEMA_VERSION = 3
 
 export { idSchema, relativePathSchema } from './project-base'
 
@@ -68,6 +68,8 @@ export const videoAssetSchema = z.object({
   lumaCurve: z.array(z.number().min(0).max(1)).max(200_000).optional(),
   /** The stored file was baked into a seamless loop at import: the engine adds no extra loop fade. */
   seamlessLoop: z.boolean().optional(),
+  /** The clip's own sound, baked into the same loop as the picture (FLAC, same length); absent = silent clip. */
+  audioRelativePath: relativePathSchema.optional(),
   /**
    * Background analysed at import: 'black' clips (fire on black) are composited on any backdrop with
    * `solidMatteRelativePath` (logs/embers stay opaque, flames add light). Absent = not analysed yet.
@@ -81,17 +83,71 @@ export const videoAssetSchema = z.object({
 })
 export type VideoAsset = z.infer<typeof videoAssetSchema>
 
-export const assetSchema = z.discriminatedUnion('kind', [imageAssetSchema, videoAssetSchema])
+export const audioAssetSchema = z.object({
+  id: idSchema,
+  kind: z.literal('audio'),
+  name: z.string().min(1).max(200),
+  /** Untouched copy: one-shot sounds (thunder) play it as is. */
+  relativePath: relativePathSchema,
+  /** Copy baked into a seamless loop (tail cross-faded into the head) for ambient beds; absent if too short. */
+  loopRelativePath: relativePathSchema.optional(),
+  /** Length of the original; the baked loop is shorter by its cross-fade. */
+  durationSec: z.number().positive(),
+  loopDurationSec: z.number().positive().optional(),
+  sampleRate: z.number().int().positive(),
+  channels: z.number().int().positive(),
+  codec: z.string(),
+  /** Waveform overview: peak level (0..1) of evenly spaced buckets of the original. */
+  peaks: z.array(z.number().min(0).max(1)).max(2000),
+  sizeBytes: z.number().int().nonnegative(),
+  importedAt: z.string(),
+  source: z.enum(['import', 'library']),
+  libraryItemId: idSchema.optional(),
+})
+export type AudioAsset = z.infer<typeof audioAssetSchema>
+
+export const assetSchema = z.discriminatedUnion('kind', [imageAssetSchema, videoAssetSchema, audioAssetSchema])
 export type Asset = z.infer<typeof assetSchema>
 
 export type { Layer, Mask } from './layers'
 
 export const audioTrackSchema = z.object({
   id: idSchema,
-  name: z.string(),
-  config: z.record(z.string(), z.unknown()).default({}),
+  name: z.string().min(1).max(120),
+  /** ambient = one sound looped for the whole video; thunder = one-shots fired by a lightning layer. */
+  type: z.enum(['ambient', 'thunder']),
+  /** Ambient: the sound that loops. */
+  assetId: z.string().max(64).default(''),
+  /** Thunder: pool of sounds; each strike picks one deterministically. */
+  assetIds: z.array(idSchema).max(20).default([]),
+  /** Thunder: lightning layer whose flashes trigger it. */
+  syncWith: z.string().max(64).default(''),
+  /** Thunder: 0 = right overhead (instant, sharp), 1 = far away (seconds later, muffled). */
+  distance: z.number().min(0).max(1).default(0.4),
+  volumeDb: z.number().min(-60).max(12).default(-6),
+  pan: z.number().min(-1).max(1).default(0),
+  muted: z.boolean().default(false),
+  solo: z.boolean().default(false),
+  /** Low-pass cut-off in Hz (0 = off): e.g. rain heard from inside the house. */
+  lowpassHz: z.number().min(0).max(20_000).default(0),
+  highpassHz: z.number().min(0).max(2000).default(0),
+  /** Seconds into the sound where playback starts (two tracks with the same sound stay apart). */
+  offset: z.number().min(0).max(3600).default(0),
+  /** Slow, deterministic swells of volume (0 = steady) so a long bed never sounds static. */
+  variation: z.number().min(0).max(1).default(0.25),
+  seed: z.number().int().min(0).max(0xffffffff).default(1),
 })
 export type AudioTrack = z.infer<typeof audioTrackSchema>
+
+export const DEFAULT_AUDIO_MASTER = { volumeDb: 0, fadeInSec: 3, fadeOutSec: 5 }
+
+export const audioMasterSchema = z.object({
+  volumeDb: z.number().min(-60).max(12).default(0),
+  /** Fades of the final video's audio (the master loop itself has none: it must loop). */
+  fadeInSec: z.number().min(0).max(60).default(3),
+  fadeOutSec: z.number().min(0).max(60).default(5),
+})
+export type AudioMaster = z.infer<typeof audioMasterSchema>
 
 export const videoCodecSchema = z.enum(['h264', 'hevc'])
 export type VideoCodec = z.infer<typeof videoCodecSchema>
@@ -128,6 +184,7 @@ export const projectSchema = z.object({
   layers: z.array(layerSchema),
   masks: z.array(maskSchema),
   audioTracks: z.array(audioTrackSchema),
+  audioMaster: audioMasterSchema.default(() => ({ ...DEFAULT_AUDIO_MASTER })),
   exportSettings: exportSettingsSchema,
   exportStatus: exportStatusSchema,
   lastExport: z
@@ -190,6 +247,7 @@ export const projectPatchSchema = z
     layers: z.array(layerSchema),
     masks: z.array(maskSchema),
     audioTracks: z.array(audioTrackSchema),
+    audioMaster: audioMasterSchema,
     exportSettings: exportSettingsSchema,
   })
   .partial()

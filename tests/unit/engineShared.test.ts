@@ -104,7 +104,8 @@ describe('project migration v1 → v2', () => {
       exportStatus: 'never',
     }
     const migrated = migrateProject(v1)
-    expect(migrated.schemaVersion).toBe(2)
+    expect(migrated.schemaVersion).toBe(3)
+    expect(migrated.audioMaster).toEqual({ volumeDb: 0, fadeInSec: 3, fadeOutSec: 5 })
     expect(migrated.masks).toEqual([])
     expect(migrated.layers).toEqual([])
   })

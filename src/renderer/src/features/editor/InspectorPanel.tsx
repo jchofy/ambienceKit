@@ -15,6 +15,7 @@ import { useEditorStore } from '@/stores/editorStore'
 import { AssetInspector } from './AssetInspector'
 import { LayerInspector } from './LayerInspector'
 import { MaskInspector } from './MaskInspector'
+import { AudioTrackInspector } from '@/features/audio/AudioTrackInspector'
 import { InspectorRow, InspectorSection } from './InspectorParts'
 
 const RESOLUTIONS = [
@@ -81,6 +82,7 @@ export function InspectorPanel({ onGenerateVariants }: { onGenerateVariants: (se
   const libraryItem = selection?.type === 'library' ? library?.items.find((i) => i.id === selection.id) : undefined
   const layer = selection?.type === 'layer' ? project.layers.find((l) => l.id === selection.id) : undefined
   const mask = selection?.type === 'mask' ? project.masks.find((m) => m.id === selection.id) : undefined
+  const track = selection?.type === 'audioTrack' ? project.audioTracks.find((t) => t.id === selection.id) : undefined
   const resKey = `${project.resolution.width}x${project.resolution.height}`
   const presetMatch = DURATION_PRESETS.some((d) => d.seconds === project.durationSec)
 
@@ -92,6 +94,7 @@ export function InspectorPanel({ onGenerateVariants }: { onGenerateVariants: (se
         {selection?.type === 'library' && libraryItem ? <LibraryInspector item={libraryItem} /> : null}
         {selection?.type === 'layer' && layer ? <LayerInspector key={layer.id} layer={layer} /> : null}
         {selection?.type === 'mask' && mask ? <MaskInspector mask={mask} /> : null}
+        {selection?.type === 'audioTrack' && track ? <AudioTrackInspector key={track.id} track={track} /> : null}
         {selection?.type === 'background' ? <BackgroundInspector /> : null}
         <InspectorSection title="Proyecto">
           <InspectorRow label="Nombre" htmlFor="insp-name">

@@ -144,6 +144,20 @@ export function registerIpc(services: AppServices): void {
     if (files.some((f) => !path.isAbsolute(f))) throw new Error('Se esperaban rutas absolutas')
     return projects.addVideos(projectId, files.map((file) => ({ file, source: 'import' as const })))
   })
+  handle('assets:importAudio', async ({ projectId, filePaths }, event) => {
+    let files = filePaths
+    if (!files) {
+      const picked = await openFiles(event, {
+        title: 'Importar sonidos',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Audio', extensions: ['wav', 'flac', 'mp3', 'ogg', 'm4a', 'aac', 'aiff', 'aif'] }],
+      })
+      if (!picked) return { imported: [], failed: [], project: await projects.get(projectId) }
+      files = picked
+    }
+    if (files.some((f) => !path.isAbsolute(f))) throw new Error('Se esperaban rutas absolutas')
+    return projects.addAudio(projectId, files.map((file) => ({ file, source: 'import' as const })))
+  })
   handle('masks:importPng', async ({ projectId }, event) => {
     const picked = await openFiles(event, {
       title: 'Importar máscara PNG',
@@ -218,6 +232,7 @@ export function registerIpc(services: AppServices): void {
         workingEncoders: async () => working,
         frameSource: services.frameSource,
         outputDir: (p) => settings.get().exportDir || path.join(projects.projectDir(p.id), 'renders'),
+        projectDir: (p) => projects.projectDir(p.id),
       }, ctx)
     })
   })
@@ -262,8 +277,13 @@ export function registerIpc(services: AppServices): void {
           libraryItemId: item.id,
           displayName: item.name,
           seamlessLoop: item.media.seamlessLoop === true,
+          ...(library.itemAudioFile(item) ? { audioFile: library.itemAudioFile(item) } : {}),
         },
       ])
+      return { project: res.project, imported: res.imported.length, failed: res.failed }
+    }
+    if (item.kind === 'sound' || item.kind === 'music') {
+      const res = await projects.addAudio(projectId, [{ file: library.itemFile(item), source: 'library', libraryItemId: item.id, displayName: item.name }])
       return { project: res.project, imported: res.imported.length, failed: res.failed }
     }
     if (!['image', 'texture'].includes(item.kind)) throw new Error('Este tipo de recurso aún no se puede añadir al proyecto')

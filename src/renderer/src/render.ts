@@ -1,7 +1,9 @@
 import { projectMediaUrl } from '@shared/ipc'
+import { computeLoopPlan } from '@shared/engine/loopPlan'
 import { projectSchema } from '@shared/schemas/project'
 import type { Project } from '@shared/schemas/project'
 import { SceneEngine } from './engine/SceneEngine'
+import { AudioEngine } from './audio/AudioEngine'
 import type { RenderHarness } from '@shared/renderHarness'
 
 /** Engine-only page: hosts a SceneEngine without UI (GPU tests now, offline renderer in phase 5). */
@@ -74,6 +76,20 @@ window.harness = {
       const fr = new FileReader()
       fr.onload = () => r(fr.result as string)
       fr.readAsDataURL(blob)
+    })
+  },
+  async previewAudio(raw, seconds) {
+    const p = projectSchema.parse(raw)
+    const ctx = new OfflineAudioContext(2, Math.round(seconds * 48_000), 48_000)
+    const audio = new AudioEngine(ctx)
+    audio.setProject(p, computeLoopPlan(p, p.exportSettings.fps))
+    await audio.play(0)
+    const out = await ctx.startRendering()
+    return [0, 1].map((c) => {
+      const d = out.getChannelData(c)
+      let sum = 0
+      for (const v of d) sum += v * v
+      return Math.sqrt(sum / d.length)
     })
   },
   videos() {

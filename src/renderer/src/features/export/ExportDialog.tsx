@@ -1,6 +1,7 @@
 import { Film, Repeat } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { audibleTracks, clipSounds } from '@shared/engine/audioPlan'
 import { computeLoopPlan, formatLoopLength, INVISIBLE_ADJUST } from '@shared/engine/loopPlan'
 import type { LoopPlan } from '@shared/engine/loopPlan'
 import type { ExportSettings, Project } from '@shared/schemas/project'
@@ -58,7 +59,8 @@ export function ExportDialog({ project, open, onOpenChange }: { project: Project
   const [busy, setBusy] = useState(false)
   const plan = useMemo(() => computeLoopPlan(project, settings.fps), [project, settings.fps])
   const res = RESOLUTIONS.find((r) => r.width === settings.resolution.width && r.height === settings.resolution.height)
-  const bytesPerSec = (settings.bitrateKbps * 1000) / 8
+  const audioTracks = audibleTracks(project).length + clipSounds(project, null).length
+  const bytesPerSec = ((settings.bitrateKbps + (audioTracks ? settings.audioBitrateKbps : 0)) * 1000) / 8
   const set = (p: Partial<ExportSettings>) => setSettings((s) => ({ ...s, ...p }))
 
   const start = async () => {
@@ -92,6 +94,11 @@ export function ExportDialog({ project, open, onOpenChange }: { project: Project
               </p>
               <p className="text-muted">
                 {plan.frames} fotogramas · {sizeLabel(bytesPerSec * plan.seconds)}. Su duración se adapta a los vídeos de la escena.
+              </p>
+              <p className="text-muted" data-testid="export-audio">
+                {audioTracks
+                  ? `Audio: ${audioTracks} pista(s), AAC ${settings.audioBitrateKbps} kbps. En el vídeo largo el sonido no se repite cada vuelta del bucle.`
+                  : 'Sin audio: añade pistas en el panel Audio.'}
               </p>
             </div>
           </div>

@@ -63,6 +63,11 @@ export class LibraryService {
     return resolveInside(this.deps.libraryDir(), item.relativePath)
   }
 
+  /** Baked sound of a video item, if it has one. */
+  itemAudioFile(item: LibraryItem): string | undefined {
+    return item.media.audioRelativePath ? resolveInside(this.deps.libraryDir(), item.media.audioRelativePath) : undefined
+  }
+
   async getItem(id: string): Promise<LibraryItem> {
     const item = (await this.read()).items.find((i) => i.id === id)
     if (!item) throw new Error('Recurso de biblioteca no encontrado')
@@ -90,9 +95,16 @@ export class LibraryService {
             const stored = await storeLoopVideo({ ffmpeg: await this.deps.ffmpegPath(), ffprobe }, file, destDir, {
               fps: media.fps,
               hasAlpha: media.hasAlpha,
+              hasAudio: !!media.channels,
             })
             dest = stored.file
-            if (stored.seamlessLoop) media = { ...(await this.inspect(kind, ffprobe, dest)), seamlessLoop: true }
+            if (stored.seamlessLoop) {
+              media = {
+                ...(await this.inspect(kind, ffprobe, dest)),
+                seamlessLoop: true,
+                ...(stored.audioFile ? { audioRelativePath: toPortableRelative(root, stored.audioFile) } : {}),
+              }
+            }
           } else {
             dest = await copyUnique(file, destDir)
           }
@@ -144,6 +156,8 @@ export class LibraryService {
       if (!item) throw new Error('Recurso de biblioteca no encontrado')
       const file = this.itemFile(item)
       if (await pathExists(file)) await this.deps.trash(file)
+      const sound = item.media.audioRelativePath ? resolveInside(this.deps.libraryDir(), item.media.audioRelativePath) : null
+      if (sound && (await pathExists(sound))) await this.deps.trash(sound)
       index.items = index.items.filter((x) => x.id !== id)
       return { result: undefined, changed: true }
     })
